@@ -483,7 +483,7 @@ const hideChat = (buddy) => buddy.chatWin.hide();
 // clicking another app tucks the chat (and its terminals) away; moving between them doesn't
 const scheduleAutoHide = (buddy) =>
   setTimeout(() => {
-    if (quitting || !buddy.chatWin.isVisible()) return;
+    if (quitting || buddy.pinned || !buddy.chatWin.isVisible()) return;
     const focused = BrowserWindow.getFocusedWindow();
     if (focused && (focused === buddy.chatWin || buddy.shells.some(({ win }) => win === focused))) return;
     hideChat(buddy);
@@ -566,7 +566,7 @@ const createBuddy = ({ name, cwd, color, size: rawSize, resume, sessionId, resto
     state: "idle", dir: "right", moving: false, airborne: true,
     x: left + Math.random() * (right - left), y: floor - 200, vy: 0,
     target: 0, pauseUntil: Date.now() + 1500,
-    shells: [], shellsShown: false, shellBusy: false, shellCheck: 0, sessionId,
+    shells: [], shellsShown: false, pinned: false, shellBusy: false, shellCheck: 0, sessionId,
     // the chat's size and its share of the row next to the terminal; read back from buddies.json
     panel: { w: Number(panel?.w) || CHAT_W, h: Number(panel?.h) || CHAT_H, split: Number(panel?.split) || 0.5 },
     resizing: undefined,
@@ -671,6 +671,11 @@ ipcMain.on("close-chat", (e) => {
   const buddy = byEvent(e);
   if (!buddy) return;
   hideChat(buddy);
+});
+// pinned: clicking another app (or another screen) no longer tucks the chat and its terminals away
+ipcMain.on("pin-chat", (e, pinned) => {
+  const buddy = byEvent(e);
+  if (buddy) buddy.pinned = pinned;
 });
 
 // resizing from a panel edge: the top makes it taller; alone, a side makes

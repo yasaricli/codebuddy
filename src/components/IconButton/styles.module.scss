@@ -16,7 +16,8 @@
     fill: var(--text);
   }
 
-  &:hover {
+  &:hover,
+  &[aria-pressed="true"] {
     background: var(--buddy);
   }
 }
