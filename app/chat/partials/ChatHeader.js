@@ -35,7 +35,7 @@ const ChatHeader = ({ name, cwd }) => {
       <span className={Styles.cwd}>{cwd}</span>
       <span className={cx(Styles.status, Styles[status])}>{STATUS_LABEL[status]}</span>
       <IconButton icon="pin" label={pinned ? "Unpin" : "Pin"} pressed={pinned} onClick={togglePin} />
-      <IconButton icon="minimize"label="Minimize" onClick={minimize} />
+      <IconButton icon="minimize" label="Minimize" onClick={minimize} />
     </header>
   );
 };
