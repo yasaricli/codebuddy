@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pty from "node-pty";
+import updater from "electron-updater";
 
 import { registerAppScheme, serveApp, appUrl } from "./lib/protocol.js";
 
@@ -212,6 +213,36 @@ const sendPose = (buddy) => {
 
 // full-screen Spaces hide the Dock, so the floor drops to the screen's bottom edge there
 let fullscreen = false;
+// a drag from another app (files from Finder) is in progress; click-through windows never see it on their own
+let fileDrag = false;
+
+// over a buddy during a file drag, its window takes the mouse so the drop lands on it
+const catchDrop = (buddy, over) => {
+  if (buddy.charWin.isDestroyed() || Boolean(buddy.dropTarget) === over) return;
+  buddy.dropTarget = over;
+  if (!buddy.hovered && !buddy.menuOpen) buddy.charWin.setIgnoreMouseEvents(!over, { forward: true });
+};
+
+// two idle buddies that walk into each other stop, face each other and say hi
+const GREET_GAP = 70;
+const maybeGreet = (buddy, now) => {
+  if (now < buddy.nextGreet) return;
+  const calm = (b) => activity(b) === "idle" && !b.airborne && !b.drag && !b.menuOpen && !b.chatWin.isVisible() && now >= b.nextGreet;
+  const center = (b) => b.x + b.w / 2;
+  const friend = [...buddies.values()].find(
+    (b) => b !== buddy && calm(b) && Math.abs(center(b) - center(buddy)) < GREET_GAP && displayOf(b).id === displayOf(buddy).id
+  );
+  if (!friend || !calm(buddy)) return;
+  [buddy, friend].forEach((b) => {
+    b.nextGreet = now + 60000 + Math.random() * 60000;
+    b.pauseUntil = now + 2600;
+    b.dir = center(b) < center(b === buddy ? friend : buddy) ? "right" : "left";
+    b.vy = -7;
+    sendPose(b);
+  });
+  say(buddy, "heart", ["hi!", "hey!", "yo!"][Math.floor(Math.random() * 3)], 1800);
+  setTimeout(() => !friend.charWin.isDestroyed() && say(friend, "note", ["hello!", "sup?", "hi hi"][Math.floor(Math.random() * 3)], 1800), 700);
+};
 
 const watchSpaces = () => {
   // executables can't run from inside app.asar; the packaged build unpacks this one next to it
@@ -219,10 +250,16 @@ const watchSpaces = () => {
   watcher.on("error", (err) => console.error("spacewatch unavailable, buddies stay above the Dock:", err.message));
   watcher.stdout.on("data", (data) => {
     const lines = data.toString().trim().split("\n");
-    const space = lines.filter((l) => l !== "mouseup").pop();
+    const space = lines.filter((l) => l === "fullscreen" || l === "desktop").pop();
     if (space) fullscreen = space === "fullscreen";
     // a release outside our windows (e.g. over the menu bar) never reaches the buddy, so the helper reports it
     if (lines.includes("mouseup")) buddies.forEach(endDrag);
+    if (lines.includes("drag")) fileDrag = true;
+    if (lines.includes("dragend")) {
+      fileDrag = false;
+      // the drop lands on release; give it a moment before the buddy goes click-through again
+      setTimeout(() => buddies.forEach((buddy) => catchDrop(buddy, false)), 300);
+    }
   });
   app.on("will-quit", () => watcher.kill());
 };
@@ -247,11 +284,17 @@ const tick = (buddy) => {
   const before = `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}`;
 
   if (buddy.drag) followCursor(buddy, top, floor);
+  if (fileDrag) {
+    const p = screen.getCursorScreenPoint();
+    const b = buddy.charWin.getBounds();
+    catchDrop(buddy, p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
+  }
   if (!buddy.drag) fall(buddy, left, right, floor, now);
 
   // stay put under an open chat so the popover keeps pointing at us
-  buddy.moving = activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
+  buddy.moving = activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.dropTarget && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
   if (buddy.moving) walk(buddy, left, right, now);
+  if (buddy.moving) maybeGreet(buddy, now);
   if (!buddy.moving && !buddy.drag) maybeEmote(buddy, now);
 
   // no clamp while dragging, or the buddy could never cross onto the next monitor
@@ -565,7 +608,7 @@ const createBuddy = ({ name, cwd, color, size: rawSize, resume, sessionId, resto
     id, name, cwd, color, size, w, h, admin, born: Date.now(), proc, charWin, chatWin,
     state: "idle", dir: "right", moving: false, airborne: true,
     x: left + Math.random() * (right - left), y: floor - 200, vy: 0,
-    target: 0, pauseUntil: Date.now() + 1500,
+    target: 0, pauseUntil: Date.now() + 1500, nextGreet: 0,
     shells: [], shellsShown: false, pinned: false, shellBusy: false, shellCheck: 0, sessionId,
     // the chat's size and its share of the row next to the terminal; read back from buddies.json
     panel: { w: Number(panel?.w) || CHAT_W, h: Number(panel?.h) || CHAT_H, split: Number(panel?.split) || 0.5 },
@@ -661,6 +704,14 @@ ipcMain.on("mouse-through", (e, through) => {
   if (!buddy) return;
   buddy.hovered = !through;
   buddy.charWin.setIgnoreMouseEvents(through, { forward: true });
+});
+// files dropped on the buddy are pasted into its Claude session, like a drop onto the chat
+ipcMain.on("drop-files", (e, text) => {
+  const buddy = byEvent(e);
+  if (!buddy) return;
+  buddy.proc.write(`\x1b[200~${text} \x1b[201~`);
+  say(buddy, "heart", "Got it!", 1500);
+  if (!buddy.chatWin.isVisible()) openChat(buddy);
 });
 ipcMain.on("toggle-chat", (e) => {
   const buddy = byEvent(e);
@@ -908,6 +959,21 @@ const trayIcon = () => {
 
 const STATE_LABEL = { idle: "idle", working: "working", waiting: "waiting" };
 
+// new releases come from GitHub Releases (latest-mac.yml); a downloaded one installs on restart or quit
+const { autoUpdater } = updater;
+let updateReady;
+const watchUpdates = () => {
+  if (!app.isPackaged) return;
+  autoUpdater.on("update-downloaded", ({ version }) => {
+    updateReady = version;
+    refreshTray();
+  });
+  autoUpdater.on("error", (err) => console.error("update check failed:", err.message));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  check();
+  setInterval(check, 4 * 60 * 60 * 1000);
+};
+
 const refreshTray = () => {
   const list = [...buddies.values()].map((b) => ({
     label: `${b.name} · ${STATE_LABEL[b.state]}`,
@@ -916,6 +982,7 @@ const refreshTray = () => {
   tray.setTitle(` ${buddies.size}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...(updateReady ? [{ label: `Restart to update (${updateReady})`, click: () => autoUpdater.quitAndInstall() }, { type: "separator" }] : []),
       { label: "New buddy…", accelerator: "CommandOrControl+N", click: openNewWindow },
       ...(list.length ? [{ type: "separator" }, ...list] : []),
       { type: "separator" },
@@ -959,4 +1026,5 @@ app.whenReady().then(async () => {
   refreshTray();
   restoreBuddies();
   ensureAdmin();
+  watchUpdates();
 });

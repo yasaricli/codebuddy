@@ -51,7 +51,9 @@ busy, who's waiting for you and who's finished, without leaving what you're doin
 - **Everywhere you are.** Visible on every Space and over full-screen apps; the floor drops to the screen edge when the Dock is hidden.
 - **Comes back after a restart.** Quit CodeBuddy and open it again: every buddy returns and picks up its own conversation. Ending a buddy's session is what removes it.
 - **Continue last session.** Tick one box and the buddy picks up the folder's latest conversation with `claude --continue`.
-- **Drop files in.** Drag files or screenshots onto the chat panel. Images come in as `[Image #N]`, just like in a regular terminal.
+- **Drop files in.** Drag files or screenshots onto a buddy or its chat panel. Images come in as `[Image #N]`, just like in a regular terminal.
+- **Updates itself.** New releases download in the background; pick **Restart to update** in the menu bar (or just quit) to install.
+- **Buddies say hi.** Two idle buddies that walk into each other stop, turn to face each other and say hello.
 
 ## Install
 
@@ -184,9 +186,8 @@ assets/                   README images (generated)
 
 ## Known limitations
 
-- **macOS only, primary display only.** Buddies roam the main screen.
+- **macOS only.**
 - **Full-screen detection is a heuristic.** A window manually stretched down over the Dock counts as full-screen.
-- **Dropping files onto the buddy itself doesn't work yet.** Drop them onto its open chat panel.
 - **Only your user-level status line is chained.** A status line set in a project's `.claude/settings.json` is replaced by your user-level one in that buddy's terminal.
 
 ## License

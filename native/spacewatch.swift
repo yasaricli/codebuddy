@@ -1,5 +1,5 @@
-// Prints "fullscreen" or "desktop" whenever the active Space (or front app) changes, and "mouseup" on every
-// left mouse release anywhere on screen.
+// Prints "fullscreen" or "desktop" whenever the active Space (or front app) changes, "mouseup" on every
+// left mouse release anywhere on screen, and "drag"/"dragend" around a drag started in another app.
 // Electron's workArea does not change in full-screen Spaces, so the buddies' floor is decided here.
 import AppKit
 
@@ -36,6 +36,23 @@ for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActiva
 NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { _ in
   print("mouseup")
   fflush(stdout)
+}
+
+// a drag that starts in another app (files from Finder) reports "drag" once and "dragend" when the button lifts,
+// so the app can let a buddy catch the drop; the drag session can swallow the mouse-up, so poll the button instead
+var dragging = false
+NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { _ in
+  if dragging { return }
+  dragging = true
+  print("drag")
+  fflush(stdout)
+  Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
+    if NSEvent.pressedMouseButtons & 1 != 0 { return }
+    timer.invalidate()
+    dragging = false
+    print("dragend")
+    fflush(stdout)
+  }
 }
 
 check()

@@ -9,9 +9,9 @@
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && swiftc -O native/spacewatch.swift -o native/spacewatch",
     "build:native": "swiftc -O native/spacewatch.swift -o native/spacewatch",
     "assets": "next build && electron scripts/render-assets.mjs",
-    "dist": "npm run build:native && next build && electron-builder --mac",
+    "dist": "npm run build:native && next build && electron-builder --mac --publish never",
     "build:ui": "next build",
-    "dist:signed": "npm run build:native && next build && APPLE_KEYCHAIN_PROFILE=codebuddy electron-builder --mac -c.mac.identity=\"FRONTEKIP YAZILIM LIMITED SIRKETI (M42CJ4M26H)\"",
+    "dist:signed": "npm run build:native && next build && APPLE_KEYCHAIN_PROFILE=codebuddy electron-builder --mac --publish never -c.mac.identity=\"FRONTEKIP YAZILIM LIMITED SIRKETI (M42CJ4M26H)\"",
     "site:dev": "next dev site",
     "site": "next build site"
   },
@@ -28,6 +28,7 @@
     "zustand": "^5.1.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0"
   },
   "productName": "CodeBuddy",
@@ -64,6 +65,11 @@
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "yasaricli",
+      "repo": "codebuddy"
     }
   },
   "license": "MIT"
