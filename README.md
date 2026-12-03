@@ -59,8 +59,7 @@ busy, who's waiting for you and who's finished, without leaving what you're doin
 
 Grab the latest `CodeBuddy-<version>-arm64.dmg` from [Releases](https://github.com/yasaricli/codebuddy/releases/latest), open it and drag **CodeBuddy** into Applications.
 
-> The build is signed with a Developer ID but not notarized yet. The first time, right-click the app and choose
-> **Open** (or allow it under **System Settings > Privacy & Security**), or run `xattr -cr /Applications/CodeBuddy.app`.
+> Since 0.0.11 the app is signed with a Developer ID and notarized by Apple, so it opens without a security prompt.
 
 ### Build from source
 
