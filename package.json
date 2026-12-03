@@ -11,7 +11,7 @@
     "assets": "next build && electron scripts/render-assets.mjs",
     "dist": "npm run build:native && next build && electron-builder --mac",
     "build:ui": "next build",
-    "dist:signed": "npm run build:native && next build && electron-builder --mac -c.mac.identity=\"FRONTEKIP YAZILIM LIMITED SIRKETI (M42CJ4M26H)\"",
+    "dist:signed": "npm run build:native && next build && APPLE_KEYCHAIN_PROFILE=codebuddy electron-builder --mac -c.mac.identity=\"FRONTEKIP YAZILIM LIMITED SIRKETI (M42CJ4M26H)\"",
     "site:dev": "next dev site",
     "site": "next build site"
   },
@@ -61,7 +61,9 @@
       "extendInfo": {
         "LSUIElement": true
       },
-      "hardenedRuntime": false
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     }
   },
   "license": "MIT"
