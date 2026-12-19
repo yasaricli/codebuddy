@@ -39,6 +39,8 @@ let hookPort;
 let settingsFile;
 let quitting = false;
 let savedFile;
+let prefsFile;
+let still = false; // menu's "Stop buddy movement": buddies stay where they stand, dragging still works
 
 // session ids end up in a shell command, so only plain uuid-like ids are accepted
 const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
@@ -292,7 +294,7 @@ const tick = (buddy) => {
   if (!buddy.drag) fall(buddy, left, right, floor, now);
 
   // stay put under an open chat so the popover keeps pointing at us
-  buddy.moving = activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.dropTarget && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
+  buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.dropTarget && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
   if (buddy.moving) walk(buddy, left, right, now);
   if (buddy.moving) maybeGreet(buddy, now);
   if (!buddy.moving && !buddy.drag) maybeEmote(buddy, now);
@@ -347,7 +349,7 @@ const maybeEmote = (buddy, now) => {
   buddy.nextEmote = now + 20000 + Math.random() * 40000;
   const [kind, text] = [["note", "la la"], ["heart", ""], ["note", ""], ["heart", "hi!"]][Math.floor(Math.random() * 4)];
   say(buddy, kind, text, 2200);
-  buddy.vy = -7;
+  if (!still) buddy.vy = -7;
 };
 
 const say = (buddy, kind, text, ms) => buddy.charWin.webContents.send("bubble", { kind, text, ms });
@@ -986,6 +988,15 @@ const refreshTray = () => {
       { label: "New buddy…", accelerator: "CommandOrControl+N", click: openNewWindow },
       ...(list.length ? [{ type: "separator" }, ...list] : []),
       { type: "separator" },
+      {
+        label: "Stop buddy movement",
+        type: "checkbox",
+        checked: still,
+        click: (item) => {
+          still = item.checked;
+          fs.writeFileSync(prefsFile, JSON.stringify({ still }));
+        },
+      },
       { label: "Quit", click: () => app.quit() },
     ])
   );
@@ -1023,6 +1034,8 @@ app.whenReady().then(async () => {
   writeSettings();
   tray = new Tray(trayIcon());
   savedFile = path.join(app.getPath("userData"), "buddies.json");
+  prefsFile = path.join(app.getPath("userData"), "prefs.json");
+  try { still = JSON.parse(fs.readFileSync(prefsFile, "utf8")).still === true; } catch {}
   refreshTray();
   restoreBuddies();
   ensureAdmin();

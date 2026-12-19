@@ -79,7 +79,8 @@ npm run dist       # build dist/CodeBuddy-<version>-arm64.dmg
 ## Usage
 
 CodeBuddy lives in your menu bar. The number next to the icon is how many buddies are running, and its menu lists
-every buddy with what it's doing (idle, working, waiting); pick one to open its chat.
+every buddy with what it's doing (idle, working, waiting); pick one to open its chat. **Stop buddy movement** keeps every
+buddy where it stands (you can still drag them around), and the choice is remembered across restarts.
 
 ### Create a buddy
 
