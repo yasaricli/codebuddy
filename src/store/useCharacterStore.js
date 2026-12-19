@@ -8,7 +8,7 @@ let leaveTimer;
 // state of one buddy window: pose from the main process, speech bubble, right-click menu, drag
 const useCharacterStore = create((set, get) => ({
   pose: { state: "idle", facing: "right", moving: false, airborne: false, mood: "normal" },
-  bubble: { kind: "done", text: "", ms: 0, visible: false },
+  bubble: { kind: "done", text: "", ms: 0, sticky: false, visible: false },
   menuOpen: false,
   dragging: false,
   // share of Claude's context window in use; unknown until the status line first reports it
@@ -16,11 +16,13 @@ const useCharacterStore = create((set, get) => ({
 
   setPose: (pose) => set({ pose }),
   setContext: (used) => set({ context: { known: true, used } }),
-  showBubble: ({ kind, text, ms }) => set({ bubble: { kind, text, ms: ms || 6000, visible: true } }),
+  // a sticky bubble (done / waiting) ignores passing chatter so a "la la" can't replace it and then time it out
+  showBubble: ({ kind, text, ms, sticky }) =>
+    set((state) => (state.bubble.visible && state.bubble.sticky && !sticky ? {} : { bubble: { kind, text, ms: ms || 6000, sticky: Boolean(sticky), visible: true } })),
   hideBubble: () => set((state) => ({ bubble: { ...state.bubble, visible: false } })),
 
   openMenu: () => {
-    set((state) => ({ menuOpen: true, bubble: { ...state.bubble, visible: false } }));
+    set({ menuOpen: true });
     send("menu", true);
   },
   closeMenu: () => {

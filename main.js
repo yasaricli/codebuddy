@@ -41,6 +41,7 @@ let quitting = false;
 let savedFile;
 let prefsFile;
 let still = false; // menu's "Stop buddy movement": buddies stay where they stand, dragging still works
+let stickyBubbles = false; // menu's "Keep bubbles until opened": done/waiting bubbles stay until their chat opens
 
 // session ids end up in a shell command, so only plain uuid-like ids are accepted
 const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
@@ -180,6 +181,7 @@ const onHook = (buddy, event, body) => {
 };
 
 const setState = (buddy, state) => {
+  if (state === "working" && buddy.state !== "working") clearBubble(buddy);
   buddy.state = state;
   sendPose(buddy);
   buddy.chatWin.webContents.send("status", state);
@@ -188,7 +190,7 @@ const setState = (buddy, state) => {
 
 const announce = (buddy, kind, text) => {
   if (buddy.chatWin.isVisible()) return;
-  buddy.charWin.webContents.send("bubble", { kind, text });
+  buddy.charWin.webContents.send("bubble", { kind, text, sticky: stickyBubbles });
   const n = new Notification({ title: buddy.name, body: text, silent: false });
   n.on("click", () => openChat(buddy));
   n.show();
@@ -354,6 +356,9 @@ const maybeEmote = (buddy, now) => {
 
 const say = (buddy, kind, text, ms) => buddy.charWin.webContents.send("bubble", { kind, text, ms });
 
+// the sticky done/waiting bubble stays until the chat opens or the buddy starts working again
+const clearBubble = (buddy) => buddy.charWin.webContents.send("bubble-clear");
+
 const walk = (buddy, left, right, now) => {
   if (Math.abs(buddy.target - buddy.x) < 3) {
     buddy.target = left + Math.random() * (right - left);
@@ -456,6 +461,7 @@ const openChat = (buddy) => {
   const previous = buddies.get(openId);
   openId = buddy.id;
   if (previous && previous !== buddy) hideChat(previous);
+  clearBubble(buddy);
   layoutChat();
   if (shellsOpen(buddy)) buddy.shells.forEach(({ win }) => win.showInactive());
   buddy.chatWin.show();
@@ -976,6 +982,9 @@ const watchUpdates = () => {
   setInterval(check, 4 * 60 * 60 * 1000);
 };
 
+// both menu options share one file, so each save writes them all
+const savePrefs = () => fs.writeFileSync(prefsFile, JSON.stringify({ still, stickyBubbles }));
+
 const refreshTray = () => {
   const list = [...buddies.values()].map((b) => ({
     label: `${b.name} · ${STATE_LABEL[b.state]}`,
@@ -994,7 +1003,18 @@ const refreshTray = () => {
         checked: still,
         click: (item) => {
           still = item.checked;
-          fs.writeFileSync(prefsFile, JSON.stringify({ still }));
+          savePrefs();
+        },
+      },
+      {
+        label: "Keep bubbles until opened",
+        type: "checkbox",
+        checked: stickyBubbles,
+        click: (item) => {
+          stickyBubbles = item.checked;
+          savePrefs();
+          // bubbles already on screen would otherwise stay stuck after turning this off
+          if (!stickyBubbles) buddies.forEach(clearBubble);
         },
       },
       { label: "Quit", click: () => app.quit() },
@@ -1035,7 +1055,11 @@ app.whenReady().then(async () => {
   tray = new Tray(trayIcon());
   savedFile = path.join(app.getPath("userData"), "buddies.json");
   prefsFile = path.join(app.getPath("userData"), "prefs.json");
-  try { still = JSON.parse(fs.readFileSync(prefsFile, "utf8")).still === true; } catch {}
+  try {
+    const saved = JSON.parse(fs.readFileSync(prefsFile, "utf8"));
+    still = saved.still === true;
+    stickyBubbles = saved.stickyBubbles === true;
+  } catch {}
   refreshTray();
   restoreBuddies();
   ensureAdmin();

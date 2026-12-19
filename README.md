@@ -46,7 +46,7 @@ busy, who's waiting for you and who's finished, without leaving what you're doin
 - **Minimize it, it keeps working.** The minimize button only hides the panel, and clicking another app tucks it away on its own; the session carries on in the background.
 - **Types while Claude works.** Claude Code hooks tell each buddy when it's working, waiting or done.
 - **Context as an HP bar.** A pixel bar over each buddy drains in its color as the conversation fills Claude's context window, turning yellow and then red when it runs low. Your own status line keeps working in the buddy's terminal.
-- **Tells you when it's done.** A pixel speech bubble (`All done!`, `Waiting for you`) plus a macOS notification if you're looking elsewhere. Click the notification to jump into that buddy's chat.
+- **Tells you when it's done.** A pixel speech bubble (`All done!`, `Waiting for you`) plus a macOS notification if you're looking elsewhere. Click the notification to jump into that buddy's chat. Turn on **Keep bubbles until opened** in the menu and the bubble stays until you open that buddy's chat, so you can tell who finished even with a crowd of buddies.
 - **Drag and throw.** Grab a buddy, toss it across the screen, watch it bounce off the edges and land. Picking one up tucks the open chat away, and a buddy stops walking while your cursor is on it.
 - **Everywhere you are.** Visible on every Space and over full-screen apps; the floor drops to the screen edge when the Dock is hidden.
 - **Comes back after a restart.** Quit CodeBuddy and open it again: every buddy returns and picks up its own conversation. Ending a buddy's session is what removes it.
