@@ -9,7 +9,6 @@ const GRAVITY = 0.9;
 const TOP_ROOM = 120; // a tossed buddy stops this far below the top of the scene
 
 const PHONE_W = 720;
-const CHAT_ROOM_W = 1100; // narrower and the open chat would sit on top of the copy
 
 // a phone-wide floor only fits three, spread evenly
 const spawn = (width, bw) => {
@@ -54,11 +53,11 @@ const walk = (b, maxX, now) => {
   if (Math.random() < 0.004) b.vy = 11;
 };
 
-const usePlayground = (scene, px) => {
+// open/setOpen live in the page, so the menu-bar menu can open a chat too
+const usePlayground = (scene, px, open, setOpen) => {
   const bodies = useRef([]);
   const drag = useRef();
   const [tick, setTick] = useState(0);
-  const [open, setOpen] = useState("");
   const openRef = useRef(open);
   openRef.current = open;
   const bw = 16 * px;
@@ -66,8 +65,6 @@ const usePlayground = (scene, px) => {
   useEffect(() => {
     const el = scene.current;
     bodies.current = spawn(el.clientWidth, bw);
-    // the WEB buddy's chat starts open on wide screens, filling the space beside the copy
-    if (el.clientWidth >= CHAT_ROOM_W) setOpen("WEB");
     const timer = setInterval(() => {
       const now = Date.now();
       const maxX = el.clientWidth - bw;

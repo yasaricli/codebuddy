@@ -4,49 +4,34 @@ $wrap: 1160px;
 $gutter: 24px;
 $stage: 200px; // the floor plus room for the buddies standing on it
 
-// ---------- one screen: a desktop with buddies on its floor ----------
+// ---------- one screen: a Mac desktop with buddies on its floor ----------
 .hero {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100svh;
-  min-height: 640px;
+  min-height: 600px;
   overflow: hidden;
   background:
     radial-gradient(rgba(255, 255, 255, 0.05) 1.5px, transparent 1.6px) 0 0 / 24px 24px,
     linear-gradient(#1d1d23, #141418);
 }
 
-.nav {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  max-width: $wrap;
-  margin: 0 auto;
-  padding: 20px $gutter;
-  box-sizing: border-box;
-}
-
-.brand {
-  @include pixel-text(12px, 700);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.navLinks {
+// ---------- menu bar ----------
+.menuBar {
   @include pixel-text(10px);
+  position: relative;
+  z-index: 4;
   display: flex;
-  gap: 22px;
+  align-items: center;
+  gap: 20px;
+  height: 30px;
+  padding: 0 16px;
+  background: rgba(10, 10, 13, 0.92);
+  border-bottom: 3px solid var(--line);
 
   a {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--muted);
+    color: #cfcfd6;
     text-decoration: none;
 
     &:hover {
@@ -55,23 +40,157 @@ $stage: 200px; // the floor plus room for the buddies standing on it
   }
 }
 
-.copy {
+.appName {
+  @include pixel-text(10px, 700);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+}
+
+.withIcon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.clock {
+  color: #cfcfd6;
+  white-space: nowrap;
+}
+
+.trayItem {
+  position: relative;
+
+  > button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+}
+
+.trayOn {
+  background: var(--line) !important;
+}
+
+.trayMenu {
+  @include px(3px);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 250px;
+  padding: 6px;
+  background: #232329;
+  font: 12px var(--mono-font);
+  letter-spacing: 0;
+  color: #e6e6ea;
+
+  > a,
+  > button,
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    background: none;
+    text-align: left;
+    white-space: nowrap;
+    font: inherit;
+  }
+
+  > a,
+  > button {
+    cursor: pointer;
+
+    &:hover {
+      background: #d97757;
+      color: var(--ink);
+    }
+  }
+
+  > span:last-child {
+    color: var(--muted);
+  }
+
+  kbd {
+    margin-left: auto;
+    font: inherit;
+    color: var(--muted);
+  }
+
+  hr {
+    margin: 4px 6px;
+    border: 0;
+    border-top: 1px solid #3a3a44;
+  }
+}
+
+// an unticked checkbox, drawn like the rest: a hollow pixel square
+.check::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  box-shadow: inset 0 0 0 2px var(--muted);
+}
+
+// ---------- the one window ----------
+.desk {
   position: relative;
   z-index: 1;
   flex: 1;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  width: 100%;
-  max-width: $wrap;
   min-height: 0;
-  margin: 0 auto;
-  padding: 0 $gutter $stage;
-  box-sizing: border-box;
+  // the buddies' floor and the room they stand in
+  padding: 16px clamp(16px, 6vw, 96px) 200px;
+}
+
+.readme {
+  width: min(820px, 100%);
+}
+
+.readmeInner {
+  display: flex;
+  flex-direction: column;
+}
+
+.readmeBar {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 3px solid var(--line);
+
+  b {
+    @include pixel-text(10px, 700);
+  }
+
+  small {
+    font: 11px var(--mono-font);
+    color: var(--muted);
+  }
+}
+
+.readmeBody {
+  padding: clamp(18px, 4vh, 40px) clamp(18px, 3.4vw, 44px);
 }
 
 .title {
-  @include pixel-text(clamp(34px, 4.6vw, 58px), 700);
+  @include pixel-text(clamp(32px, 5.4vw, 78px), 700);
   margin: 0;
   letter-spacing: 2px;
   line-height: 1;
@@ -82,17 +201,50 @@ $stage: 200px; // the floor plus room for the buddies standing on it
 }
 
 .tagline {
-  max-width: 500px;
-  margin: 20px 0 0;
-  font: 14px/1.7 var(--mono-font);
-  color: #b9b9c2;
+  margin: 14px 0 0;
+  font: clamp(14px, 1.35vw, 19px)/1.55 var(--mono-font);
+  color: #cfcfd6;
+}
+
+// finished steps, the way Claude Code prints them: a green square, the action, then the detail
+.features {
+  display: grid;
+  gap: clamp(6px, 1.2vh, 10px);
+  margin: clamp(14px, 2.6vh, 22px) 0 0;
+  padding: 0;
+  list-style: none;
+  font: clamp(12.5px, 1.1vw, 15.5px)/1.45 var(--mono-font);
+
+  li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  i {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    background: var(--done);
+    transform: translateY(-1px);
+  }
+
+  b {
+    flex: none;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  span {
+    color: var(--muted);
+  }
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 26px;
+  margin-top: clamp(16px, 3vh, 26px);
 }
 
 .download,
@@ -131,39 +283,62 @@ $stage: 200px; // the floor plus room for the buddies standing on it
 }
 
 .meta {
-  margin: 14px 0 0;
-  font: 11px var(--mono-font);
+  margin: 12px 0 0;
+  font: 12px var(--mono-font);
   color: var(--muted);
 }
 
-// a plain list, like the README, not a row of cards
-.facts {
-  display: grid;
-  gap: 9px;
-  max-width: 500px;
-  margin: 30px 0 0;
-  padding: 18px 0 0;
-  border-top: 3px solid var(--line);
-  list-style: none;
-  font: 12px var(--mono-font);
-  color: var(--muted);
-
-  li {
-    display: grid;
-    grid-template-columns: 8px 76px 1fr;
-    align-items: center;
-    gap: 12px;
-  }
+// ---------- the season ----------
+.snow {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
 
   i {
-    width: 8px;
-    height: 8px;
+    position: absolute;
+    top: -10px;
+    background: #e8eef8;
+    opacity: 0.8;
+    animation: fall linear infinite;
+  }
+}
+
+@keyframes fall {
+  to {
+    transform: translate(40px, 105svh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow {
+    display: none;
+  }
+}
+
+.snowFloor {
+  background: #dfe6f2 !important;
+  border-top-color: #f4f6fb !important;
+
+  ~ .credit,
+  ~ .hint {
+    color: #5a6274;
   }
 
-  b {
-    @include pixel-text(9px, 700);
-    color: var(--text);
+  ~ .hint .hintArrow {
+    fill: #5a6274;
   }
+}
+
+.spriteBox {
+  position: relative;
+}
+
+.hat {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
 }
 
 // ---------- the live floor ----------
@@ -378,14 +553,14 @@ $stage: 200px; // the floor plus room for the buddies standing on it
 }
 
 // a phone can't hold it all in one screen; let it scroll and keep the floor at the bottom
-@media (max-width: 720px), (max-height: 640px) {
+@media (max-width: 720px), (max-height: 600px) {
   .hero {
     height: auto;
     min-height: 100svh;
   }
 
-  .copy {
-    justify-content: flex-start;
+  .desk {
+    align-items: flex-start;
     padding-top: 16px;
   }
 
@@ -395,11 +570,20 @@ $stage: 200px; // the floor plus room for the buddies standing on it
 }
 
 @media (max-width: 720px) {
-  .facts li {
-    grid-template-columns: 8px 70px 1fr;
+  .menuBar {
+    gap: 14px;
+
+    > a:not(:first-of-type),
+    .clock {
+      display: none;
+    }
   }
 
-  .credit {
-    right: $gutter;
+  .features b {
+    flex: initial;
+  }
+
+  .features li {
+    flex-wrap: wrap;
   }
 }

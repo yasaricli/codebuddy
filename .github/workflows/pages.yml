@@ -4,7 +4,7 @@ name: Pages
 on:
   push:
     branches: [develop]
-    paths: ["site/**", "src/**", "app/assets/partials/**", "package-lock.json", ".github/workflows/pages.yml"]
+    paths: ["site/**", "src/**", "app/assets/partials/**", "package.json", "package-lock.json", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:

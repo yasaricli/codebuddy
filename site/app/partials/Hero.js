@@ -1,69 +1,40 @@
-// Components
-import PixelIcon from "@/components/PixelIcon";
-import Sprite from "@/components/Sprite";
+import { useEffect, useState } from "react";
 
 // Partials
+import MenuBar from "./MenuBar";
+import Readme from "./Readme";
 import Playground from "./Playground";
-import { REPO, DOWNLOAD } from "./links";
+import Snow from "./Snow";
+import useHoliday from "./season";
+import { CAST } from "./cast";
 
 // Styles
 import Styles from "../styles.module.scss";
 
-// what a buddy shows you, in the colors the app uses for it
-const FACTS = [
-  ["var(--buddy)", "Working", "it types on a tiny laptop while Claude works"],
-  ["var(--wait)", "Waiting", "it calls you when Claude needs an answer"],
-  ["var(--done)", "HP bar", "how much context is left in the conversation"],
-  ["#5b8def", "Terminal", "its own shell in the same folder, next to the chat"],
-];
+// the whole page is one screen: a Mac desktop with a menu bar, one window, and live buddies on its floor
+const Hero = () => {
+  const [open, setOpen] = useState("");
+  const [trayOpen, setTrayOpen] = useState(false);
+  const holiday = useHoliday();
 
-const Hero = () => (
-  <main className={Styles.hero}>
-    <nav className={Styles.nav}>
-      <span className={Styles.brand}>
-        <Sprite color="#D97757" pose={{ facing: "front" }} px={2} />
-        CodeBuddy
-      </span>
-      <div className={Styles.navLinks}>
-        <a href={`${REPO}/releases`}>Releases</a>
-        <a href={REPO}>
-          <PixelIcon kind="github" size={14} />
-          GitHub
-        </a>
+  // the menu-bar menu starts open where there is room for it
+  useEffect(() => setTrayOpen(window.innerWidth >= 1100 && window.innerHeight >= 700), []);
+
+  const openChat = (name) => {
+    setOpen(name);
+    setTrayOpen(false);
+  };
+
+  return (
+    <main className={Styles.hero}>
+      {holiday && <Snow />}
+      <MenuBar buddies={CAST} trayOpen={trayOpen} setTrayOpen={setTrayOpen} openChat={openChat} />
+      <div className={Styles.desk}>
+        <Readme />
       </div>
-    </nav>
-
-    <div className={Styles.copy}>
-      <h1 className={Styles.title}>
-        CODE<span>BUDDY</span>
-      </h1>
-      <p className={Styles.tagline}>
-        Pixel buddies for your Claude Code sessions. Each one runs a real claude in its own folder, walks along the bottom of your
-        Mac&apos;s screen, and opens a full Claude Code chat when you click it.
-      </p>
-      <div className={Styles.actions}>
-        <a className={Styles.download} href={DOWNLOAD}>
-          Download for Mac
-        </a>
-        <a className={Styles.ghost} href={REPO}>
-          <PixelIcon kind="github" size={14} />
-          Source
-        </a>
-      </div>
-      <p className={Styles.meta}>Apple Silicon &middot; needs Claude Code &middot; first launch: right-click, Open</p>
-      <ul className={Styles.facts}>
-        {FACTS.map(([color, term, text]) => (
-          <li key={term}>
-            <i style={{ background: color }} />
-            <b>{term}</b>
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-
-    <Playground />
-  </main>
-);
+      <Playground open={open} setOpen={setOpen} holiday={holiday} />
+    </main>
+  );
+};
 
 export default Hero;
