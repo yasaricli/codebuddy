@@ -6,12 +6,13 @@ import { Suspense, useEffect } from "react";
 import IconView from "./partials/IconView";
 import BannerView from "./partials/BannerView";
 import MoodsView from "./partials/MoodsView";
+import XmasIconView from "./partials/XmasIconView";
 
 // Hooks
 import useQuery from "@/hooks/useQuery";
 
 // Renders the app icon and README images; captured by scripts/render-assets.mjs
-const VIEWS = { icon: IconView, banner: BannerView, moods: MoodsView };
+const VIEWS = { icon: IconView, iconXmas: XmasIconView, banner: BannerView, moods: MoodsView };
 
 const AssetsView = () => {
   const { view } = useQuery();

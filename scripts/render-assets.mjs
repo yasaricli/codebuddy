@@ -12,7 +12,8 @@ app.commandLine.appendSwitch("force-device-scale-factor", "2");
 registerAppScheme();
 
 const JOBS = [
-  { view: "icon", width: 512, height: 512, out: "build/icon.png" },
+  // holiday icon for the season; switch back to view "icon" in January
+  { view: "iconXmas", width: 512, height: 512, out: "build/icon.png" },
   { view: "banner", width: 1280, height: 640, out: "assets/banner.png" },
   { view: "moods", width: 1280, height: 300, out: "assets/moods.png" },
 ];

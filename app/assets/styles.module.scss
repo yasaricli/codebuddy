@@ -21,6 +21,10 @@
   background: #d97757;
 }
 
+.snow {
+  position: absolute;
+  inset: 0;
+}
 .iconInner {
   @include px(12px);
   height: 100%;
