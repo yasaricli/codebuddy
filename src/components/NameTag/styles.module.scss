@@ -14,3 +14,11 @@
   background: var(--ink);
   white-space: nowrap;
 }
+
+// the git branch after the name; long ones are cut so the tag fits over the buddy
+.branch {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}

@@ -29,6 +29,13 @@ const CHAT_MIN_W = 420;
 const CHAT_MIN_H = 280;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const FPS = 30;
+// an idle buddy nobody has touched for this long lies down and sleeps until something happens
+const SLEEP_AFTER = 5 * 60 * 1000;
+// context use at which the buddy looks tired and suggests /compact
+const TIRED_AT = 85;
+// macOS system sounds (/System/Library/Sounds) a buddy can play when it's done or waiting
+const SOUNDS = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"];
+const soundOf = (value) => (value === "none" || SOUNDS.includes(value) ? value : "default");
 const GRAVITY = 0.9;
 
 const buddies = new Map();
@@ -48,7 +55,7 @@ const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
 
 // buddies survive a restart: name, folder, color and Claude session, so each one resumes its conversation
 const saveBuddies = () => {
-  const list = [...buddies.values()].map(({ name, cwd, color, size, sessionId, admin, panel }) => ({ name, cwd, color, size, sessionId, admin, panel }));
+  const list = [...buddies.values()].map(({ name, cwd, color, size, sound, sessionId, admin, panel }) => ({ name, cwd, color, size, sound, sessionId, admin, panel }));
   fs.writeFileSync(savedFile, JSON.stringify(list, null, 2));
 };
 
@@ -153,8 +160,12 @@ const onStatusLine = (buddy, body) => {
     return;
   }
   if (typeof used !== "number" || used === buddy.context) return;
+  const wasTired = buddy.context >= TIRED_AT;
   buddy.context = used;
   buddy.charWin.webContents.send("context", used);
+  if (wasTired === used >= TIRED_AT) return;
+  sendPose(buddy);
+  if (!wasTired) say(buddy, "waiting", "/compact?", 6000);
 };
 
 // Claude also sends a Notification after sitting idle for a while ("Claude is waiting for your input");
@@ -176,6 +187,7 @@ const onHook = (buddy, event, body) => {
     return announce(buddy, "waiting", "Waiting for you");
   }
   if (event !== "done") return;
+  buddy.lastDone = Date.now();
   setState(buddy, "idle");
   announce(buddy, "done", "All done!");
 };
@@ -193,7 +205,8 @@ const setState = (buddy, state) => {
 const announce = (buddy, kind, text) => {
   if (buddy.chatWin.isVisible()) return;
   buddy.charWin.webContents.send("bubble", { kind, text, sticky: stickyBubbles });
-  const n = new Notification({ title: buddy.name, body: text, silent: false });
+  const sound = buddy.sound === "default" || buddy.sound === "none" ? undefined : buddy.sound;
+  const n = new Notification({ title: buddy.name, body: text, silent: buddy.sound === "none", sound });
   n.on("click", () => openChat(buddy));
   n.show();
 };
@@ -212,9 +225,10 @@ const shellBusy = (buddy) =>
   });
 
 const sendPose = (buddy) => {
-  const { dir: facing, moving, airborne } = buddy;
+  const { dir: facing, moving, airborne, asleep } = buddy;
   const mood = buddy.drag ? "grabbed" : buddy.mood;
-  buddy.charWin.webContents.send("pose", { state: activity(buddy), facing, moving, airborne, mood });
+  const tired = buddy.context >= TIRED_AT;
+  buddy.charWin.webContents.send("pose", { state: activity(buddy), facing, moving, airborne, mood, asleep, tired });
 };
 
 // full-screen Spaces hide the Dock, so the floor drops to the screen's bottom edge there
@@ -287,7 +301,12 @@ const tick = (buddy) => {
     buddy.shellCheck = now + 1000;
     buddy.shellBusy = shellBusy(buddy);
   }
-  const before = `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}`;
+  if (now > buddy.branchCheck) {
+    buddy.branchCheck = now + 5000;
+    const branch = gitBranch(buddy.cwd);
+    if (branch !== buddy.branch) buddy.charWin.webContents.send("branch", (buddy.branch = branch));
+  }
+  const before = `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}${buddy.asleep}`;
 
   if (buddy.drag) followCursor(buddy, top, floor);
   catchCursor(buddy, underCursor(buddy, screen.getCursorScreenPoint()));
@@ -295,9 +314,17 @@ const tick = (buddy) => {
 
   // stay put under an open chat so the popover keeps pointing at us
   buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.underCursor && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
-  if (buddy.moving) walk(buddy, left, right, now);
-  if (buddy.moving) maybeGreet(buddy, now);
-  if (!buddy.moving && !buddy.drag) maybeEmote(buddy, now);
+  if (activity(buddy) === "waiting" && !buddy.drag && !buddy.chatWin.isVisible()) buddy.moving = callForHelp(buddy, left, right, now);
+
+  // anything going on with the buddy keeps it awake; a sleeping one stays put
+  const busy = activity(buddy) !== "idle" || buddy.drag || buddy.hovered || buddy.underCursor || buddy.menuOpen || buddy.chatWin.isVisible();
+  if (busy) buddy.lastActive = now;
+  buddy.asleep = now - buddy.lastActive > SLEEP_AFTER;
+  if (buddy.asleep) buddy.moving = false;
+
+  if (buddy.moving && activity(buddy) === "idle") walk(buddy, left, right, now);
+  if (buddy.moving && activity(buddy) === "idle") maybeGreet(buddy, now);
+  if (!buddy.moving && !buddy.drag && !buddy.asleep) maybeEmote(buddy, now);
 
   // no clamp while dragging, or the buddy could never cross onto the next monitor
   if (!buddy.drag) buddy.x = Math.max(left, Math.min(buddy.x, right));
@@ -310,8 +337,39 @@ const tick = (buddy) => {
     buddy.charWin.setPosition(x, y);
   }
   if (buddy.mood !== "normal" && now > buddy.moodUntil) buddy.mood = "normal";
-  if (before !== `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}`) sendPose(buddy);
+  if (before !== `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}${buddy.asleep}`) sendPose(buddy);
   if ((buddy.airborne || buddy.vx) && buddy.id === openId) layoutChat();
+};
+
+// a buddy waiting for an answer hops every few seconds, and walks in from the screen's edge where it's easy to miss;
+// returns whether it walked this frame
+const callForHelp = (buddy, left, right, now) => {
+  if (!buddy.airborne && now > buddy.nextHop) {
+    buddy.nextHop = now + 2500;
+    buddy.vy = -8;
+  }
+  const margin = (right - left) * 0.12;
+  if (still || buddy.hovered || buddy.underCursor || (buddy.x > left + margin && buddy.x < right - margin)) return false;
+  const facing = buddy.x <= left + margin ? "right" : "left";
+  if (facing !== buddy.dir) {
+    buddy.dir = facing;
+    sendPose(buddy);
+  }
+  buddy.x += facing === "right" ? 1.6 : -1.6;
+  return true;
+};
+
+// the branch checked out in the buddy's folder, read from .git/HEAD (also for worktrees, where .git is a file)
+const gitBranch = (cwd) => {
+  for (let at = cwd; ; at = path.dirname(at)) {
+    try {
+      let git = path.join(at, ".git");
+      if (fs.statSync(git).isFile()) git = path.resolve(at, fs.readFileSync(git, "utf8").replace(/^gitdir:\s*/, "").trim());
+      const head = fs.readFileSync(path.join(git, "HEAD"), "utf8").trim();
+      return head.startsWith("ref: refs/heads/") ? head.slice(16) : head.slice(0, 7);
+    } catch {}
+    if (at === path.dirname(at)) return "";
+  }
 };
 
 const followCursor = (buddy, top, floor) => {
@@ -553,7 +611,7 @@ const childEnv = (id) => {
   return env;
 };
 
-const createBuddy = ({ name, cwd, color, size: rawSize, resume, sessionId, restoring, admin = false, panel }) => {
+const createBuddy = ({ name, cwd, color, size: rawSize, sound, resume, sessionId, restoring, admin = false, panel }) => {
   const id = Math.random().toString(36).slice(2, 10);
   const size = clampSize(rawSize);
   const { w, h } = charBox(size);
@@ -618,7 +676,8 @@ const createBuddy = ({ name, cwd, color, size: rawSize, resume, sessionId, resto
   chatWin.on("blur", () => scheduleAutoHide(buddy));
 
   const buddy = {
-    id, name, cwd, color, size, w, h, admin, born: Date.now(), proc, charWin, chatWin,
+    id, name, cwd, color, size, w, h, admin, born: Date.now(), proc, charWin, chatWin, sound: soundOf(sound),
+    lastActive: Date.now(), asleep: false, nextHop: 0, branch: "", branchCheck: 0, lastDone: 0,
     state: "idle", dir: "right", moving: false, airborne: true,
     x: left + Math.random() * (right - left), y: floor - 200, vy: 0,
     target: 0, pauseUntil: Date.now() + 1500, nextGreet: 0,
@@ -870,6 +929,10 @@ ipcMain.on("open-settings", (e) => {
   openSettings(buddy);
 });
 ipcMain.on("close-settings", () => settingsWin?.close());
+// trying a sound in Settings; only names from the list reach afplay
+ipcMain.on("preview-sound", (e, name) => {
+  if (SOUNDS.includes(name)) spawn("afplay", [`/System/Library/Sounds/${name}.aiff`]).on("error", () => {});
+});
 ipcMain.on("update-buddy", (e, data) => {
   settingsWin?.close();
   const buddy = buddies.get(data?.id);
@@ -880,6 +943,7 @@ ipcMain.on("update-buddy", (e, data) => {
   if (!name || !/^(#[0-9a-f]{6}|rainbow)$/i.test(color)) return;
   buddy.name = name;
   buddy.color = color;
+  buddy.sound = soundOf(data.sound);
   resizeBuddy(buddy, clampSize(data.size));
   buddy.chatWin.setTitle(name);
   if (buddy.id === openId) layoutChat();
@@ -940,7 +1004,7 @@ const openSettings = (buddy) => {
   const win = new BrowserWindow({
     type: "panel",
     width: 380,
-    height: 470,
+    height: 580,
     title: `${buddy.name} Settings`,
     frame: false,
     transparent: true,
@@ -955,6 +1019,7 @@ const openSettings = (buddy) => {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadURL(appUrl("settings", {
     id: buddy.id, name: buddy.name, color: buddy.color, size: buddy.size, min: SIZE_MIN, max: SIZE_MAX,
+    sound: buddy.sound, born: buddy.born, lastDone: buddy.lastDone, context: buddy.context === undefined ? "" : Math.round(buddy.context),
     ...(buddy.admin && { admin: 1, version: app.getVersion() }),
   }));
   win.on("closed", () => {

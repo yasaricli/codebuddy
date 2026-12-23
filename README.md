@@ -54,6 +54,11 @@ busy, who's waiting for you and who's finished, without leaving what you're doin
 - **Drop files in.** Drag files or screenshots onto a buddy or its chat panel. Images come in as `[Image #N]`, just like in a regular terminal.
 - **Updates itself.** New releases download in the background; pick **Restart to update** in the menu bar (or just quit) to install.
 - **Buddies say hi.** Two idle buddies that walk into each other stop, turn to face each other and say hello.
+- **Sleeps when you're away.** A buddy left alone for five minutes lies down and dozes (`z`), and wakes the moment Claude starts working, you hover it or open its chat.
+- **Gets tired near a full context.** At 85% context the buddy's eyes droop and it suggests `/compact?`.
+- **Calls you when it's waiting.** A buddy waiting for an answer keeps hopping, and walks in from the screen edge where it's easy to miss.
+- **Shows its git branch.** The name tag carries the branch checked out in the buddy's folder.
+- **Its own sound.** Pick a macOS sound (or none) for each buddy in Settings, which also shows how long the session has been up, when it last finished and how full its context is.
 
 ## Install
 

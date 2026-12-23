@@ -27,6 +27,24 @@ const REPO = "https://github.com/yasaricli/codebuddy";
 
 const close = () => send("close-settings");
 
+// macOS system sounds; main checks the name again before playing or saving it
+const SOUNDS = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"];
+
+const ago = (ms) => {
+  const min = Math.floor(ms / 60000);
+  return min < 60 ? `${min}m` : `${Math.floor(min / 60)}h ${min % 60}m`;
+};
+const clock = (time) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+// this run of the session: how long it's been up, when Claude last finished, how full its context is
+const Summary = ({ born, lastDone, context }) => (
+  <div className={Styles.summary}>
+    <span>Up {ago(Date.now() - born)}</span>
+    <span>{lastDone ? `Done ${clock(lastDone)}` : "Not done yet"}</span>
+    {context !== "" && <span>Context {context}%</span>}
+  </div>
+);
+
 // the admin buddy's Settings show what CodeBuddy this is instead of name and color
 const About = ({ version }) => (
   <div className={Styles.about}>
@@ -45,8 +63,9 @@ const SettingsView = () => {
   const [name, setName] = useState(query.name || "");
   const [color, setColor] = useState(query.color || "#D97757");
   const [size, setSize] = useState(Number(query.size) || 5);
+  const [sound, setSound] = useState(query.sound || "default");
   const frame = useFrame();
-  const changed = name.trim() !== query.name || color !== query.color || size !== Number(query.size);
+  const changed = name.trim() !== query.name || color !== query.color || size !== Number(query.size) || sound !== (query.sound || "default");
   const ready = name.trim() && changed;
 
   useEffect(() => {
@@ -57,10 +76,15 @@ const SettingsView = () => {
     return () => document.removeEventListener("keydown", escape);
   }, []);
 
+  const pickSound = (e) => {
+    setSound(e.target.value);
+    send("preview-sound", e.target.value);
+  };
+
   const submit = (e) => {
     e.preventDefault();
     if (!ready) return;
-    send("update-buddy", { id: query.id, name: name.trim(), color, size });
+    send("update-buddy", { id: query.id, name: name.trim(), color, size, sound });
   };
 
   return (
@@ -76,6 +100,7 @@ const SettingsView = () => {
             <Sprite color={color} pose={{ moving: true }} frame={frame} px={size} />
           </div>
 
+          {query.born && <Summary born={Number(query.born)} lastDone={Number(query.lastDone)} context={query.context ?? ""} />}
           {query.admin && <About version={query.version} />}
           {!query.admin && (
             <>
@@ -104,6 +129,21 @@ const SettingsView = () => {
             value={size}
             onChange={(e) => setSize(Number(e.target.value))}
           />
+
+          <label className={Form.label} htmlFor="sound">
+            Sound
+          </label>
+          <div className={Form.field}>
+            <select id="sound" className={Styles.select} value={sound} onChange={pickSound}>
+              <option value="default">Default</option>
+              <option value="none">None</option>
+              {SOUNDS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <button className={cx(Form.button, Form.create)} disabled={!ready}>
             Save

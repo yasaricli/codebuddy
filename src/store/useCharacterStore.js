@@ -7,7 +7,9 @@ let leaveTimer;
 
 // state of one buddy window: pose from the main process, speech bubble, right-click menu, drag
 const useCharacterStore = create((set, get) => ({
-  pose: { state: "idle", facing: "right", moving: false, airborne: false, mood: "normal" },
+  pose: { state: "idle", facing: "right", moving: false, airborne: false, mood: "normal", asleep: false, tired: false },
+  // git branch checked out in the buddy's folder; empty outside a repo
+  branch: "",
   bubble: { kind: "done", text: "", ms: 0, sticky: false, visible: false },
   menuOpen: false,
   dragging: false,
@@ -15,6 +17,7 @@ const useCharacterStore = create((set, get) => ({
   context: { known: false, used: 0 },
 
   setPose: (pose) => set({ pose }),
+  setBranch: (branch) => set({ branch }),
   setContext: (used) => set({ context: { known: true, used } }),
   // a sticky bubble (done / waiting) ignores passing chatter so a "la la" can't replace it and then time it out
   showBubble: ({ kind, text, ms, sticky }) =>

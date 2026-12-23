@@ -17,6 +17,7 @@ const BuddyBody = ({ name, color, px }) => {
   const frame = useFrame();
   const pose = useCharacterStore((state) => state.pose);
   const context = useCharacterStore((state) => state.context);
+  const branch = useCharacterStore((state) => state.branch);
   const { hoverEnter, hoverLeave, startDrag, endDrag, openMenu } = useCharacterStore.getState();
 
   const pointerDown = (e) => {
@@ -46,7 +47,7 @@ const BuddyBody = ({ name, color, px }) => {
       onContextMenu={contextMenu}
     >
       {context.known && <HpBar used={context.used} />}
-      <NameTag name={name} state={pose.state} />
+      <NameTag name={name} state={pose.state} branch={branch} />
       <Sprite color={color} pose={pose} frame={frame} px={px} />
     </div>
   );
