@@ -861,6 +861,8 @@ ipcMain.on("menu", (e, open) => {
   const buddy = byEvent(e);
   if (!buddy) return;
   buddy.menuOpen = open;
+  // the menu pops up over the open chat, not under it
+  if (open) buddy.charWin.moveTop();
 });
 ipcMain.on("open-settings", (e) => {
   const buddy = byEvent(e);
@@ -948,6 +950,8 @@ const openSettings = (buddy) => {
     webPreferences: { preload },
   });
   settingsWin = win;
+  // a level above the chat and its terminals (all "floating"), or an open chat would cover it
+  win.setAlwaysOnTop(true, "modal-panel");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadURL(appUrl("settings", {
     id: buddy.id, name: buddy.name, color: buddy.color, size: buddy.size, min: SIZE_MIN, max: SIZE_MAX,
