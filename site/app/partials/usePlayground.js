@@ -53,7 +53,6 @@ const walk = (b, maxX, now) => {
   if (Math.random() < 0.004) b.vy = 11;
 };
 
-// open/setOpen live in the page, so the menu-bar menu can open a chat too
 const usePlayground = (scene, px, open, setOpen) => {
   const bodies = useRef([]);
   const drag = useRef();

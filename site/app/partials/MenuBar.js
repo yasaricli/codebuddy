@@ -5,7 +5,6 @@ import Sprite from "@/components/Sprite";
 import PixelIcon from "@/components/PixelIcon";
 
 // Partials
-import TrayMenu from "./TrayMenu";
 import { REPO, DOWNLOAD } from "./links";
 
 // Styles
@@ -25,7 +24,7 @@ const useClock = () => {
 };
 
 // a Mac menu bar: the app's menus on the left, its tray item and the clock on the right
-const MenuBar = ({ buddies, trayOpen, setTrayOpen, openChat }) => {
+const MenuBar = ({ buddies }) => {
   const clock = useClock();
 
   return (
@@ -41,13 +40,10 @@ const MenuBar = ({ buddies, trayOpen, setTrayOpen, openChat }) => {
         Source
       </a>
       <span className={Styles.spacer} />
-      <div className={Styles.trayItem}>
-        <button type="button" className={trayOpen ? Styles.trayOn : undefined} onClick={() => setTrayOpen(!trayOpen)} aria-expanded={trayOpen}>
-          <Sprite color="#f2f2f2" pose={{ facing: "front" }} px={1} />
-          {buddies.length}
-        </button>
-        {trayOpen && <TrayMenu buddies={buddies} openChat={openChat} />}
-      </div>
+      <span className={Styles.trayItem}>
+        <Sprite color="#f2f2f2" pose={{ facing: "front" }} px={1} />
+        {buddies.length}
+      </span>
       <span className={Styles.clock}>{clock}</span>
     </nav>
   );

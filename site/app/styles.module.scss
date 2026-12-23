@@ -64,86 +64,9 @@ $stage: 200px; // the floor plus room for the buddies standing on it
 }
 
 .trayItem {
-  position: relative;
-
-  > button {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 22px;
-    padding: 0 8px;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-}
-
-.trayOn {
-  background: var(--line) !important;
-}
-
-.trayMenu {
-  @include px(3px);
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
   display: flex;
-  flex-direction: column;
-  min-width: 250px;
-  padding: 6px;
-  background: #232329;
-  font: 12px var(--mono-font);
-  letter-spacing: 0;
-  color: #e6e6ea;
-
-  > a,
-  > button,
-  > span {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 26px;
-    padding: 0 10px;
-    border: 0;
-    background: none;
-    text-align: left;
-    white-space: nowrap;
-    font: inherit;
-  }
-
-  > a,
-  > button {
-    cursor: pointer;
-
-    &:hover {
-      background: #d97757;
-      color: var(--ink);
-    }
-  }
-
-  > span:last-child {
-    color: var(--muted);
-  }
-
-  kbd {
-    margin-left: auto;
-    font: inherit;
-    color: var(--muted);
-  }
-
-  hr {
-    margin: 4px 6px;
-    border: 0;
-    border-top: 1px solid #3a3a44;
-  }
-}
-
-// an unticked checkbox, drawn like the rest: a hollow pixel square
-.check::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  box-shadow: inset 0 0 0 2px var(--muted);
+  align-items: center;
+  gap: 6px;
 }
 
 // ---------- the one window ----------
