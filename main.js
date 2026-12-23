@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, screen, nativeImage, shell } from "electron";
 import http from "node:http";
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +12,13 @@ import { registerAppScheme, serveApp, appUrl } from "./lib/protocol.js";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(dir, "preload.cjs");
+
+// has to load before the first window: keeps clicks on our panels from activating the app on macOS 27
+try {
+  createRequire(import.meta.url)("./native/panelfix.node");
+} catch (err) {
+  console.error("panelfix unavailable, clicking a buddy may leave full screen:", err.message);
+}
 
 const CHAR_W = 160;
 const CHAR_H = 200;
@@ -631,7 +639,9 @@ const createBuddy = ({ name, cwd, color, size: rawSize, sound, resume, sessionId
     return;
   }
 
+  // a panel too: clicking a regular window activates the app, and macOS then leaves the full-screen Space
   const charWin = new BrowserWindow({
+    type: "panel",
     width: w,
     height: h,
     transparent: true,

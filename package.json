@@ -6,8 +6,8 @@
   "main": "main.js",
   "scripts": {
     "start": "next build && electron .",
-    "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && swiftc -O native/spacewatch.swift -o native/spacewatch",
-    "build:native": "swiftc -O native/spacewatch.swift -o native/spacewatch",
+    "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper && npm run build:native",
+    "build:native": "swiftc -O native/spacewatch.swift -o native/spacewatch && clang -O2 -fobjc-arc -bundle -framework AppKit native/panelfix.m -o native/panelfix.node",
     "assets": "next build && electron scripts/render-assets.mjs",
     "dist": "npm run build:native && next build && electron-builder --mac --publish never",
     "build:ui": "next build",
@@ -45,10 +45,12 @@
       "lib/**",
       "out/**",
       "native/spacewatch",
+      "native/panelfix.node",
       "package.json"
     ],
     "asarUnpack": [
       "native/spacewatch",
+      "native/panelfix.node",
       "node_modules/node-pty/**"
     ],
     "mac": {

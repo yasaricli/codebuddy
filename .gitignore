@@ -4,6 +4,7 @@ node_modules/
 # build output
 dist/
 native/spacewatch
+native/panelfix.node
 
 # macOS / editors
 .DS_Store
