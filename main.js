@@ -181,7 +181,9 @@ const onHook = (buddy, event, body) => {
 };
 
 const setState = (buddy, state) => {
-  if (state === "working" && buddy.state !== "working") clearBubble(buddy);
+  // PostToolUse reports "working" after every tool; only a real change is worth a redraw and a new tray menu
+  if (state === buddy.state) return;
+  if (state === "working") clearBubble(buddy);
   buddy.state = state;
   sendPose(buddy);
   buddy.chatWin.webContents.send("status", state);
@@ -217,13 +219,19 @@ const sendPose = (buddy) => {
 
 // full-screen Spaces hide the Dock, so the floor drops to the screen's bottom edge there
 let fullscreen = false;
-// a drag from another app (files from Finder) is in progress; click-through windows never see it on their own
-let fileDrag = false;
+// the cursor over the buddy itself (sprite + name tag, bottom-center of its window)
+const underCursor = (buddy, p) => {
+  const half = 8 * buddy.size;
+  const center = buddy.x + buddy.w / 2;
+  const bottom = buddy.y + buddy.h;
+  return p.x >= center - half && p.x < center + half && p.y >= bottom - 9 * buddy.size - 24 && p.y < bottom;
+};
 
-// over a buddy during a file drag, its window takes the mouse so the drop lands on it
-const catchDrop = (buddy, over) => {
-  if (buddy.charWin.isDestroyed() || Boolean(buddy.dropTarget) === over) return;
-  buddy.dropTarget = over;
+// main checks the cursor itself so a click always lands: forwarded mouse events miss a buddy walking under a still
+// cursor, and a drag from another app (files from Finder) never reaches a click-through window at all
+const catchCursor = (buddy, over) => {
+  if (Boolean(buddy.underCursor) === over) return;
+  buddy.underCursor = over;
   if (!buddy.hovered && !buddy.menuOpen) buddy.charWin.setIgnoreMouseEvents(!over, { forward: true });
 };
 
@@ -258,12 +266,6 @@ const watchSpaces = () => {
     if (space) fullscreen = space === "fullscreen";
     // a release outside our windows (e.g. over the menu bar) never reaches the buddy, so the helper reports it
     if (lines.includes("mouseup")) buddies.forEach(endDrag);
-    if (lines.includes("drag")) fileDrag = true;
-    if (lines.includes("dragend")) {
-      fileDrag = false;
-      // the drop lands on release; give it a moment before the buddy goes click-through again
-      setTimeout(() => buddies.forEach((buddy) => catchDrop(buddy, false)), 300);
-    }
   });
   app.on("will-quit", () => watcher.kill());
 };
@@ -288,22 +290,25 @@ const tick = (buddy) => {
   const before = `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}`;
 
   if (buddy.drag) followCursor(buddy, top, floor);
-  if (fileDrag) {
-    const p = screen.getCursorScreenPoint();
-    const b = buddy.charWin.getBounds();
-    catchDrop(buddy, p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
-  }
+  catchCursor(buddy, underCursor(buddy, screen.getCursorScreenPoint()));
   if (!buddy.drag) fall(buddy, left, right, floor, now);
 
   // stay put under an open chat so the popover keeps pointing at us
-  buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.dropTarget && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
+  buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.underCursor && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
   if (buddy.moving) walk(buddy, left, right, now);
   if (buddy.moving) maybeGreet(buddy, now);
   if (!buddy.moving && !buddy.drag) maybeEmote(buddy, now);
 
   // no clamp while dragging, or the buddy could never cross onto the next monitor
   if (!buddy.drag) buddy.x = Math.max(left, Math.min(buddy.x, right));
-  buddy.charWin.setPosition(Math.round(buddy.x), Math.round(buddy.y));
+  // moving a window costs the WindowServer a redraw; a buddy standing still shouldn't pay it 30 times a second
+  const x = Math.round(buddy.x);
+  const y = Math.round(buddy.y);
+  if (x !== buddy.shownX || y !== buddy.shownY) {
+    buddy.shownX = x;
+    buddy.shownY = y;
+    buddy.charWin.setPosition(x, y);
+  }
   if (buddy.mood !== "normal" && now > buddy.moodUntil) buddy.mood = "normal";
   if (before !== `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}`) sendPose(buddy);
   if ((buddy.airborne || buddy.vx) && buddy.id === openId) layoutChat();
@@ -888,7 +893,9 @@ const resizeBuddy = (buddy, size) => {
   buddy.x += (buddy.w - w) / 2;
   buddy.y += buddy.h - h;
   Object.assign(buddy, { size, w, h });
-  buddy.charWin.setBounds({ x: Math.round(buddy.x), y: Math.round(buddy.y), width: w, height: h });
+  buddy.shownX = Math.round(buddy.x);
+  buddy.shownY = Math.round(buddy.y);
+  buddy.charWin.setBounds({ x: buddy.shownX, y: buddy.shownY, width: w, height: h });
 };
 ipcMain.on("end-session", (e) => {
   const buddy = byEvent(e);
