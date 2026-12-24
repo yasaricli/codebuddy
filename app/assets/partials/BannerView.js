@@ -7,6 +7,9 @@ import PixelFrame from "@/components/PixelFrame";
 import StatusDot from "@/components/StatusDot";
 import IconButton from "@/components/IconButton";
 
+// Partials
+import PixelSky from "./PixelSky";
+
 // Styles
 import Styles from "../styles.module.scss";
 
@@ -79,6 +82,7 @@ const ShellMock = () => (
 
 const BannerView = () => (
   <div className={Styles.banner}>
+    <PixelSky width={1280} height={640} horizon={582} moon={[1196, 92, 7]} />
     <h1 className={Styles.title}>
       CODE<span>BUDDY</span>
     </h1>

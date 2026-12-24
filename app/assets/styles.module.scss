@@ -1,7 +1,11 @@
 @use "pixel" as *;
 
-.dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1.5px, transparent 1.6px);
+// the painted night behind the README images
+.sky {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
 }
 
 // ---------- icon: stepped corners, no radius ----------
@@ -55,12 +59,26 @@
   align-items: flex-end;
   width: 1280px;
   height: 300px;
-  padding: 0 24px 36px;
+  padding: 0 24px 22px;
   box-sizing: border-box;
-  background: linear-gradient(#1c1c22, #141418);
+  position: relative;
+  overflow: hidden;
+  background: #141418;
+}
+
+// the ground the strip stands on
+.moodsFloor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 54px;
+  background: #0f0f14;
+  border-top: 6px solid #2c2c35;
 }
 
 .mood {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -74,7 +92,8 @@
 
 .moodLabel {
   @include pixel-text(12px);
-  color: var(--muted);
+  margin-top: 14px;
+  color: #a9a4bf;
   letter-spacing: 1px;
 }
 
@@ -84,9 +103,7 @@
   width: 1280px;
   height: 640px;
   overflow: hidden;
-  background:
-    radial-gradient(rgba(255, 255, 255, 0.06) 1.5px, transparent 1.6px) 0 0 / 24px 24px,
-    radial-gradient(90% 80% at 50% 0%, #2a2a33 0%, #18181d 60%, #111114 100%);
+  background: #141418;
 }
 
 .title {
@@ -96,6 +113,7 @@
   top: 56px;
   margin: 0;
   letter-spacing: 3px;
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.45);
 
   span {
     color: #d97757;
@@ -108,9 +126,9 @@
   left: 66px;
   top: 146px;
   margin: 0;
-  color: var(--muted);
-  letter-spacing: 1px;
-  line-height: 1.8;
+  color: #cfcae2;
+  line-height: 1.7;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
 }
 
 .floor {
@@ -119,7 +137,7 @@
   right: 0;
   bottom: 0;
   height: 64px;
-  background: #1f1f26;
+  background: #0f0f14;
   border-top: 6px solid #2c2c35;
 }
 
