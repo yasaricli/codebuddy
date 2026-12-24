@@ -45,6 +45,9 @@ const TIRED_AT = 85;
 const SOUNDS = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"];
 const soundOf = (value) => (value === "none" || SOUNDS.includes(value) ? value : "default");
 const GRAVITY = 0.9;
+// throws, in px per frame: below THROW_MIN the buddy is just dropped, THROW_MAX caps a wild flick
+const THROW_MIN = 6;
+const THROW_MAX = 60;
 
 const buddies = new Map();
 let tray;
@@ -287,7 +290,10 @@ const watchSpaces = () => {
     const space = lines.filter((l) => l === "fullscreen" || l === "desktop").pop();
     if (space) fullscreen = space === "fullscreen";
     // a release outside our windows (e.g. over the menu bar) never reaches the buddy, so the helper reports it
-    if (lines.includes("mouseup")) buddies.forEach(endDrag);
+    if (lines.includes("mouseup")) {
+      buddies.forEach(endDrag);
+      clickedAway();
+    }
   });
   app.on("will-quit", () => watcher.kill());
 };
@@ -318,7 +324,7 @@ const tick = (buddy) => {
 
   if (buddy.drag) followCursor(buddy, top, floor);
   catchCursor(buddy, underCursor(buddy, screen.getCursorScreenPoint()));
-  if (!buddy.drag) fall(buddy, left, right, floor, now);
+  if (!buddy.drag) fall(buddy, left, right, floor, top, now);
 
   // stay put under an open chat so the popover keeps pointing at us
   buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.underCursor && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
@@ -335,7 +341,7 @@ const tick = (buddy) => {
   if (!buddy.moving && !buddy.drag && !buddy.asleep) maybeEmote(buddy, now);
 
   // no clamp while dragging, or the buddy could never cross onto the next monitor
-  if (!buddy.drag) buddy.x = Math.max(left, Math.min(buddy.x, right));
+  if (!buddy.drag) buddy.x = clamp(buddy.x, left - spriteMargin(buddy), right + spriteMargin(buddy));
   // moving a window costs the WindowServer a redraw; a buddy standing still shouldn't pay it 30 times a second
   const x = Math.round(buddy.x);
   const y = Math.round(buddy.y);
@@ -384,8 +390,8 @@ const followCursor = (buddy, top, floor) => {
   const p = screen.getCursorScreenPoint();
   const x = p.x - buddy.drag.offX;
   const y = Math.max(top, Math.min(p.y - buddy.drag.offY, floor));
-  buddy.vx = x - buddy.x; // last frame's motion becomes the throw velocity
-  buddy.vy = y - buddy.y;
+  // the last few frames' motion becomes the throw velocity on release
+  buddy.drag.trail = [...(buddy.drag.trail || []).slice(-3), { x, y }];
   buddy.x = x;
   buddy.y = y;
   buddy.airborne = true;
@@ -396,20 +402,40 @@ const followCursor = (buddy, top, floor) => {
   if (open) hideChat(open);
 };
 
-const fall = (buddy, left, right, floor, now) => {
+// a hard knock against the floor, a wall or the top of the screen
+const HARD_HIT = 18;
+const ouch = (buddy, now) => {
+  buddy.mood = "dizzy";
+  buddy.moodUntil = now + 1800;
+  buddy.pauseUntil = now + 2500;
+  say(buddy, "dizzy", "Ouch!", 1800);
+};
+
+// how far the window may stick out past the screen so the sprite itself (centered, 16 cells wide) touches the edge
+const spriteMargin = (buddy) => buddy.w / 2 - 8 * buddy.size;
+
+const fall = (buddy, left, right, floor, top, now) => {
   buddy.vy += GRAVITY;
   buddy.y += buddy.vy;
   buddy.x += buddy.vx;
-  if (buddy.x <= left || buddy.x >= right) buddy.vx = -buddy.vx * 0.6; // bounce off screen edges
+  // bounce off the screen's sides and its top, where the sprite meets the edge
+  const lo = left - spriteMargin(buddy);
+  const hi = right + spriteMargin(buddy);
+  if (buddy.x < lo || buddy.x > hi) {
+    buddy.x = clamp(buddy.x, lo, hi);
+    if (Math.abs(buddy.vx) > HARD_HIT) ouch(buddy, now);
+    buddy.vx = -buddy.vx * 0.6;
+  }
+  const ceiling = top - (buddy.h - 9 * buddy.size);
+  if (buddy.y < ceiling) {
+    buddy.y = ceiling;
+    if (-buddy.vy > HARD_HIT) ouch(buddy, now);
+    buddy.vy = -buddy.vy * 0.5;
+  }
   buddy.airborne = buddy.y < floor;
   if (buddy.airborne) return;
   buddy.y = floor;
-  if (buddy.vy > 18) {
-    buddy.mood = "dizzy";
-    buddy.moodUntil = now + 1800;
-    buddy.pauseUntil = now + 2500;
-    say(buddy, "dizzy", "Ouch!", 1800);
-  }
+  if (buddy.vy > HARD_HIT) ouch(buddy, now);
   buddy.vy = buddy.vy > 6 ? -buddy.vy * 0.35 : 0; // small bounce, then settle
   buddy.airborne = buddy.vy < 0;
   buddy.vx *= 0.8;
@@ -533,6 +559,7 @@ const openChat = (buddy) => {
   openId = buddy.id;
   if (previous && previous !== buddy) hideChat(previous);
   clearBubble(buddy);
+  buddy.openedAt = Date.now();
   layoutChat();
   if (shellsOpen(buddy)) buddy.shells.forEach(({ win }) => win.showInactive());
   buddy.chatWin.show();
@@ -574,7 +601,6 @@ const createShell = (buddy, col = 0) => {
   win.setAlwaysOnTop(true, "floating");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.loadURL(appUrl("shell", { name: buddy.name, cwd: buddy.cwd.replace(app.getPath("home"), "~"), color: buddy.color }));
-  win.on("blur", () => scheduleAutoHide(buddy));
   buddy.shells.push({ win, proc: undefined, col });
   buddy.shellsShown = true;
   layoutChat();
@@ -602,14 +628,21 @@ const toggleChat = (buddy) => {
 
 const hideChat = (buddy) => buddy.chatWin.hide();
 
-// clicking another app tucks the chat (and its terminals) away; moving between them doesn't
-const scheduleAutoHide = (buddy) =>
-  setTimeout(() => {
-    if (quitting || buddy.pinned || !buddy.chatWin.isVisible()) return;
-    const focused = BrowserWindow.getFocusedWindow();
-    if (focused && (focused === buddy.chatWin || buddy.shells.some(({ win }) => win === focused))) return;
-    hideChat(buddy);
-  }, 150);
+// a click anywhere outside the chat, its terminals and its buddy tucks them away. Not on blur: swiping to a
+// full-screen app also takes the focus, and the chat should come along to that Space
+const inside = (win, p) => {
+  if (win.isDestroyed() || !win.isVisible()) return false;
+  const b = win.getBounds();
+  return p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+};
+const clickedAway = () => {
+  const buddy = buddies.get(openId);
+  // the click that opened it (tray menu, notification) reports its release just after
+  if (!buddy || quitting || buddy.pinned || Date.now() - buddy.openedAt < 400) return;
+  const p = screen.getCursorScreenPoint();
+  if ([buddy.chatWin, buddy.charWin, ...buddy.shells.map(({ win }) => win)].some((w) => inside(w, p))) return;
+  hideChat(buddy);
+};
 
 // strip the parent Claude session's markers when the app itself is launched from inside Claude Code
 const INHERITED = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_EXECPATH", "CLAUDE_PID"];
@@ -683,7 +716,6 @@ const createBuddy = ({ name, cwd, color, size: rawSize, sound, resume, sessionId
     hideChat(buddy);
   });
   chatWin.on("hide", () => forgetChat(buddy));
-  chatWin.on("blur", () => scheduleAutoHide(buddy));
 
   const buddy = {
     id, name, cwd, color, size, w, h, admin, born: Date.now(), proc, charWin, chatWin, sound: soundOf(sound),
@@ -911,12 +943,20 @@ ipcMain.on("drag-end", (e) => {
 
 const endDrag = (buddy) => {
   if (!buddy.drag) return;
-  const { moved } = buddy.drag;
+  const { moved, trail = [] } = buddy.drag;
   buddy.drag = undefined;
   buddy.target = buddy.x;
   sendPose(buddy);
   if (moved) {
-    if (Math.hypot(buddy.vx, buddy.vy) > 15) say(buddy, "note", "Wheee!", 1500);
+    // px per frame over the last few frames; a slow release just drops, only a real flick throws
+    const n = Math.max(1, trail.length - 1);
+    const vx = trail.length > 1 ? (trail.at(-1).x - trail[0].x) / n : 0;
+    const vy = trail.length > 1 ? (trail.at(-1).y - trail[0].y) / n : 0;
+    const speed = Math.hypot(vx, vy);
+    const k = speed < THROW_MIN ? 0 : Math.min(1, THROW_MAX / speed);
+    buddy.vx = vx * k;
+    buddy.vy = vy * k;
+    if (speed * k > 15) say(buddy, "note", "Wheee!", 1500);
     return;
   }
   // a click: no hop, just a quick glance left and right

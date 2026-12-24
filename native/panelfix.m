@@ -21,6 +21,8 @@ __attribute__((visibility("default"))) void *napi_register_module_v1(void *env, 
   method_setImplementation(method, imp_implementationWithBlock(^(NSWindow *window, NSWindowCollectionBehavior behavior) {
     original(window, setter, behavior);
     [window _setPreventsActivation:YES];
+    // NSPanel hides itself whenever the app deactivates (e.g. a swipe to a full-screen app) and gets stuck half-shown
+    window.hidesOnDeactivate = NO;
   }));
   return exports;
 }
