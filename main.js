@@ -715,7 +715,8 @@ const createBuddy = ({ name, cwd, color, size: rawSize, sound, resume, sessionId
     e.preventDefault();
     hideChat(buddy);
   });
-  chatWin.on("hide", () => forgetChat(buddy));
+  // a Space switch fires hide/show while the window stays on screen; only a real hide forgets the open chat
+  chatWin.on("hide", () => !chatWin.isVisible() && forgetChat(buddy));
 
   const buddy = {
     id, name, cwd, color, size, w, h, admin, born: Date.now(), proc, charWin, chatWin, sound: soundOf(sound),

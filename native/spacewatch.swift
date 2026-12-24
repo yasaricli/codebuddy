@@ -31,11 +31,17 @@ for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActiva
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { check() }
   }
 }
-// a buddy dropped outside our windows (e.g. over the menu bar) never sees its mouse-up; report every release
-// so the app can end a drag that would otherwise stick to the cursor (mouse monitors need no permission)
-NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { _ in
-  print("mouseup")
-  fflush(stdout)
+// report every left-button release anywhere: a buddy dropped outside our windows (e.g. over the menu bar) never
+// sees its mouse-up, and a click outside the chat closes it. A global event monitor gets nothing on macOS 27
+// without a permission prompt, so poll the button state instead (cheap, no permission needed)
+var pressed = false
+Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+  let down = NSEvent.pressedMouseButtons & 1 != 0
+  if pressed && !down {
+    print("mouseup")
+    fflush(stdout)
+  }
+  pressed = down
 }
 
 check()
