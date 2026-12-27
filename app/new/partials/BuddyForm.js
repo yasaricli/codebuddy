@@ -24,7 +24,7 @@ const BuddyForm = () => {
   const ready = name.trim() && cwd;
 
   const pickFolder = async () => {
-    const folder = await invoke("pick-folder");
+    const folder = await invoke("pick-folder", cwd);
     if (!folder) return;
     setCwd(folder);
   };
