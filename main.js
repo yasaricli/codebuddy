@@ -194,7 +194,8 @@ const isIdleReminder = (body) => {
 const onHook = (buddy, event, body) => {
   if (event === "working") return setState(buddy, "working");
   if (event === "waiting") {
-    if (isIdleReminder(body)) return;
+    // sitting at its prompt: a turn that ended without "done" (an API error) must not look busy forever
+    if (isIdleReminder(body)) return buddy.state === "working" && setState(buddy, "idle");
     setState(buddy, "waiting");
     return announce(buddy, "waiting", "Waiting for you");
   }
@@ -371,21 +372,26 @@ const tick = (buddy) => {
     buddy.shownX = x;
     buddy.shownY = y;
     buddy.charWin.setPosition(x, y);
+    // also when only the floor moved: a pinned chat follows from a full-screen Space to a desktop with a Dock
+    if (chatOpen(buddy)) layoutChat();
   }
   if (buddy.mood !== "normal" && now > buddy.moodUntil) buddy.mood = "normal";
   if (before !== `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}${buddy.asleep}`) sendPose(buddy);
-  if ((buddy.airborne || buddy.vx) && chatOpen(buddy)) layoutChat();
 };
+
+// someone is at the buddy: it must not hop out from under a click, or shake its open chat
+const attended = (buddy) => buddy.hovered || buddy.underCursor || buddy.menuOpen || chatOpen(buddy);
 
 // a buddy waiting for an answer hops every few seconds, and walks in from the screen's edge where it's easy to miss;
 // returns whether it walked this frame
 const callForHelp = (buddy, left, right, now) => {
+  if (attended(buddy)) return false;
   if (!buddy.airborne && now > buddy.nextHop) {
     buddy.nextHop = now + 2500;
     buddy.vy = -8;
   }
   const margin = (right - left) * 0.12;
-  if (still || buddy.hovered || buddy.underCursor || (buddy.x > left + margin && buddy.x < right - margin)) return false;
+  if (still || (buddy.x > left + margin && buddy.x < right - margin)) return false;
   const facing = buddy.x <= left + margin ? "right" : "left";
   if (facing !== buddy.dir) {
     buddy.dir = facing;
@@ -466,7 +472,7 @@ const fall = (buddy, left, right, floor, top, now) => {
 
 // every now and then an idle buddy hums or shows some love
 const maybeEmote = (buddy, now) => {
-  if (activity(buddy) !== "idle" || buddy.airborne || now < buddy.nextEmote) return;
+  if (activity(buddy) !== "idle" || buddy.airborne || attended(buddy) || now < buddy.nextEmote) return;
   buddy.nextEmote = now + 20000 + Math.random() * 40000;
   const [kind, text] = [["note", "la la"], ["heart", ""], ["note", ""], ["heart", "hi!"]][Math.floor(Math.random() * 4)];
   say(buddy, kind, text, 2200);
@@ -840,7 +846,14 @@ ipcMain.on("chat-ready", (e) => {
   buddy.pending.forEach((d) => e.sender.send("pty-data", d));
   buddy.pending = [];
 });
-ipcMain.on("pty-input", (e, data) => byEvent(e)?.proc.write(data));
+ipcMain.on("pty-input", (e, data) => {
+  const buddy = byEvent(e);
+  if (!buddy) return;
+  buddy.proc.write(data);
+  // Esc or Ctrl+C stops Claude without a "done" hook; if it keeps going after all, its next tool says "working" again.
+  // shortcut: Claude Code 2.1.335+ has an Interrupt hook, but older versions warn at start about a hook they don't know
+  if (data === "\x1b" || data === "\x03") setState(buddy, "idle");
+});
 ipcMain.on("pty-resize", (e, { cols, rows }) => byEvent(e)?.proc.resize(cols, rows));
 // the buddy window takes the mouse only while the cursor is over the buddy, which is also when it stops walking
 ipcMain.on("mouse-through", (e, through) => {
