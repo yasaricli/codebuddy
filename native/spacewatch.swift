@@ -1,7 +1,15 @@
-// Prints "fullscreen" or "desktop" whenever the active Space (or front app) changes, "mouseup" on every
-// left mouse release anywhere on screen.
-// Electron's workArea does not change in full-screen Spaces, so the buddies' floor is decided here.
+// Tells the app what Electron can't see, one word per line:
+//   space                  the active Space changed (a swipe to another full-screen app or desktop)
+//   fullscreen / desktop   what kind of Space it is; Electron's workArea does not change in full-screen Spaces, so the
+//                          buddies' floor is decided here
+//   wake                   the computer or its screen woke up
+//   mousedown / mouseup    the left button, anywhere on screen
 import AppKit
+
+func report(_ line: String) {
+  print(line)
+  fflush(stdout)
+}
 
 var last = ""
 
@@ -20,29 +28,41 @@ func check() {
   let state = full ? "fullscreen" : "desktop"
   if state == last { return }
   last = state
-  print(state)
-  fflush(stdout)
+  report(state)
 }
 
-let center = NSWorkspace.shared.notificationCenter
-for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
-  center.addObserver(forName: name, object: nil, queue: .main) { _ in
-    // windows settle a moment after the Space animation
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { check() }
+// windows settle a moment after the Space animation, sometimes a long one
+func checkSoon() {
+  for delay in [0.4, 1.5] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { check() } }
+}
+
+func on(_ name: NSNotification.Name, _ word: String?) {
+  NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+    if let word = word { report(word) }
+    checkSoon()
   }
 }
-// report every left-button release anywhere: a buddy dropped outside our windows (e.g. over the menu bar) never
-// sees its mouse-up, and a click outside the chat closes it. A global event monitor gets nothing on macOS 27
-// without a permission prompt, so poll the button state instead (cheap, no permission needed)
-var pressed = false
+on(NSWorkspace.activeSpaceDidChangeNotification, "space")
+on(NSWorkspace.didActivateApplicationNotification, nil)
+on(NSWorkspace.didWakeNotification, "wake")
+on(NSWorkspace.screensDidWakeNotification, "wake")
+on(NSWorkspace.sessionDidBecomeActiveNotification, "wake")
+
+// A global event monitor gets nothing on macOS 27 without a permission prompt, so poll the system's click counters
+// (no permission needed). Counters, not the button's state: a quick tap can start and end between two polls
+func clicks(_ type: CGEventType) -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: type) }
+var downs = clicks(.leftMouseDown)
+var ups = clicks(.leftMouseUp)
 Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
-  let down = NSEvent.pressedMouseButtons & 1 != 0
-  if pressed && !down {
-    print("mouseup")
-    fflush(stdout)
-  }
-  pressed = down
+  let (d, u) = (clicks(.leftMouseDown), clicks(.leftMouseUp))
+  if d != downs { report("mousedown") }
+  if u != ups { report("mouseup") }
+  (downs, ups) = (d, u)
 }
 
+// macOS sends Space, app and wake notifications only to real apps, so run as one, without a Dock icon or windows.
+// The activity keeps App Nap from slowing the click polling down after hours in the background
+let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "watching clicks and Spaces")
+NSApplication.shared.setActivationPolicy(.prohibited)
 check()
-RunLoop.main.run()
+NSApplication.shared.run()

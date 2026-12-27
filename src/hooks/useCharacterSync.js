@@ -13,6 +13,7 @@ const useCharacterSync = () => {
   const hideBubble = useCharacterStore((state) => state.hideBubble);
   const setContext = useCharacterStore((state) => state.setContext);
   const setBranch = useCharacterStore((state) => state.setBranch);
+  const closeMenu = useCharacterStore((state) => state.closeMenu);
 
   useEffect(() => {
     const offPose = on("pose", setPose);
@@ -20,14 +21,16 @@ const useCharacterSync = () => {
     const offBubbleClear = on("bubble-clear", hideBubble);
     const offContext = on("context", setContext);
     const offBranch = on("branch", setBranch);
+    const offMenuClose = on("menu-close", closeMenu);
     return () => {
       offPose();
       offBubble();
       offBubbleClear();
       offContext();
       offBranch();
+      offMenuClose();
     };
-  }, [setPose, showBubble, hideBubble, setContext, setBranch]);
+  }, [setPose, showBubble, hideBubble, setContext, setBranch, closeMenu]);
 };
 
 export default useCharacterSync;

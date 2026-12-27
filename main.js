@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import pty from "node-pty";
 import updater from "electron-updater";
@@ -214,7 +215,7 @@ const setState = (buddy, state) => {
 };
 
 const announce = (buddy, kind, text) => {
-  if (buddy.chatWin.isVisible()) return;
+  if (chatOpen(buddy)) return;
   buddy.charWin.webContents.send("bubble", { kind, text, sticky: stickyBubbles });
   const sound = buddy.sound === "default" || buddy.sound === "none" ? undefined : buddy.sound;
   const n = new Notification({ title: buddy.name, body: text, silent: buddy.sound === "none", sound });
@@ -253,18 +254,22 @@ const underCursor = (buddy, p) => {
 };
 
 // main checks the cursor itself so a click always lands: forwarded mouse events miss a buddy walking under a still
-// cursor, and a drag from another app (files from Finder) never reaches a click-through window at all
-const catchCursor = (buddy, over) => {
-  if (Boolean(buddy.underCursor) === over) return;
-  buddy.underCursor = over;
-  if (!buddy.hovered && !buddy.menuOpen) buddy.charWin.setIgnoreMouseEvents(!over, { forward: true });
+// cursor, and a drag from another app (files from Finder) never reaches a click-through window at all.
+// Compared with what was last applied, not with the last hover event: those get lost when the Space changes
+const catchCursor = (buddy, p) => {
+  buddy.underCursor = underCursor(buddy, p);
+  if (buddy.hovered && !inside(buddy.charWin, p)) buddy.hovered = false;
+  const catching = Boolean(buddy.underCursor || buddy.hovered || buddy.menuOpen || buddy.drag);
+  if (catching === buddy.catching) return;
+  buddy.catching = catching;
+  buddy.charWin.setIgnoreMouseEvents(!catching, { forward: true });
 };
 
 // two idle buddies that walk into each other stop, face each other and say hi
 const GREET_GAP = 70;
 const maybeGreet = (buddy, now) => {
   if (now < buddy.nextGreet) return;
-  const calm = (b) => activity(b) === "idle" && !b.airborne && !b.drag && !b.menuOpen && !b.chatWin.isVisible() && now >= b.nextGreet;
+  const calm = (b) => activity(b) === "idle" && !b.airborne && !b.drag && !b.menuOpen && !chatOpen(b) && now >= b.nextGreet;
   const center = (b) => b.x + b.w / 2;
   const friend = [...buddies.values()].find(
     (b) => b !== buddy && calm(b) && Math.abs(center(b) - center(buddy)) < GREET_GAP && displayOf(b).id === displayOf(buddy).id
@@ -281,22 +286,39 @@ const maybeGreet = (buddy, now) => {
   setTimeout(() => !friend.charWin.isDestroyed() && say(friend, "note", ["hello!", "sup?", "hi hi"][Math.floor(Math.random() * 3)], 1800), 700);
 };
 
+// what the spacewatch helper reports, one word per line
+const onWatch = {
+  fullscreen: () => { fullscreen = true; },
+  desktop: () => { fullscreen = false; },
+  // the chat belongs to the screen it was opened on; the buddies come along, the chat doesn't
+  space: () => {
+    leaveChat();
+    refreshBuddies();
+  },
+  wake: () => refreshBuddies(),
+  mousedown: () => clickedAway(),
+  // a release outside our windows (e.g. over the menu bar) never reaches the buddy, so the helper reports it
+  mouseup: () => buddies.forEach(endDrag),
+};
+
+// a Space change or a sleep can lose hover and menu events: close the menus and set every window's mouse mode again
+const refreshBuddies = () =>
+  buddies.forEach((buddy) => {
+    buddy.catching = undefined;
+    closeMenu(buddy);
+  });
+const closeMenu = (buddy) => buddy.menuOpen && buddy.charWin.webContents.send("menu-close");
+
+let watcher;
 const watchSpaces = () => {
   // executables can't run from inside app.asar; the packaged build unpacks this one next to it
-  const watcher = spawn(path.join(dir.replace("app.asar", "app.asar.unpacked"), "native", "spacewatch"));
-  watcher.on("error", (err) => console.error("spacewatch unavailable, buddies stay above the Dock:", err.message));
-  watcher.stdout.on("data", (data) => {
-    const lines = data.toString().trim().split("\n");
-    const space = lines.filter((l) => l === "fullscreen" || l === "desktop").pop();
-    if (space) fullscreen = space === "fullscreen";
-    // a release outside our windows (e.g. over the menu bar) never reaches the buddy, so the helper reports it
-    if (lines.includes("mouseup")) {
-      buddies.forEach(endDrag);
-      clickedAway();
-    }
-  });
-  app.on("will-quit", () => watcher.kill());
+  watcher = spawn(path.join(dir.replace("app.asar", "app.asar.unpacked"), "native", "spacewatch"));
+  watcher.on("error", (err) => console.error("spacewatch unavailable, chats won't close by themselves:", err.message));
+  readline.createInterface({ input: watcher.stdout }).on("line", (line) => !quitting && onWatch[line]?.());
+  // without it no chat closes on an outside click or a Space change, so bring it back if it dies
+  watcher.on("exit", () => !quitting && setTimeout(watchSpaces, 2000));
 };
+app.on("will-quit", () => watcher?.kill());
 
 // a buddy lives on whichever display holds its center; drag it across to move it to another monitor
 const displayOf = (buddy) => screen.getDisplayNearestPoint({ x: Math.round(buddy.x + buddy.w / 2), y: Math.round(buddy.y + buddy.h / 2) });
@@ -323,15 +345,15 @@ const tick = (buddy) => {
   const before = `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}${buddy.asleep}`;
 
   if (buddy.drag) followCursor(buddy, top, floor);
-  catchCursor(buddy, underCursor(buddy, screen.getCursorScreenPoint()));
+  catchCursor(buddy, screen.getCursorScreenPoint());
   if (!buddy.drag) fall(buddy, left, right, floor, top, now);
 
   // stay put under an open chat so the popover keeps pointing at us
-  buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.underCursor && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !buddy.chatWin.isVisible();
-  if (activity(buddy) === "waiting" && !buddy.drag && !buddy.chatWin.isVisible()) buddy.moving = callForHelp(buddy, left, right, now);
+  buddy.moving = !still && activity(buddy) === "idle" && !buddy.drag && !buddy.menuOpen && !buddy.hovered && !buddy.underCursor && !buddy.airborne && !buddy.vx && now > buddy.pauseUntil && !chatOpen(buddy);
+  if (activity(buddy) === "waiting" && !buddy.drag && !chatOpen(buddy)) buddy.moving = callForHelp(buddy, left, right, now);
 
   // anything going on with the buddy keeps it awake; a sleeping one stays put
-  const busy = activity(buddy) !== "idle" || buddy.drag || buddy.hovered || buddy.underCursor || buddy.menuOpen || buddy.chatWin.isVisible();
+  const busy = activity(buddy) !== "idle" || buddy.drag || buddy.hovered || buddy.underCursor || buddy.menuOpen || chatOpen(buddy);
   if (busy) buddy.lastActive = now;
   buddy.asleep = now - buddy.lastActive > SLEEP_AFTER;
   if (buddy.asleep) buddy.moving = false;
@@ -352,7 +374,7 @@ const tick = (buddy) => {
   }
   if (buddy.mood !== "normal" && now > buddy.moodUntil) buddy.mood = "normal";
   if (before !== `${activity(buddy)}${buddy.moving}${buddy.airborne}${buddy.mood}${buddy.asleep}`) sendPose(buddy);
-  if ((buddy.airborne || buddy.vx) && buddy.id === openId) layoutChat();
+  if ((buddy.airborne || buddy.vx) && chatOpen(buddy)) layoutChat();
 };
 
 // a buddy waiting for an answer hops every few seconds, and walks in from the screen's edge where it's easy to miss;
@@ -471,8 +493,11 @@ const walk = (buddy, left, right, now) => {
   if (!buddy.airborne && Math.random() < 0.004) buddy.vy = -11;
 };
 
-// only one chat is open at a time: it pops up above its buddy, tail pointing at the buddy's head
+// only one chat is open at a time: it pops up above its buddy, tail pointing at the buddy's head.
+// openId alone says which one. Never ask the window: on macOS isVisible() and the show/hide events follow what is
+// covered on the current Space, so they are wrong around every Space change
 let openId;
+const chatOpen = (buddy) => buddy.id === openId;
 
 // chat alone: centered over the buddy, kept on screen
 const soloRow = (center, left, right, w) => {
@@ -566,12 +591,6 @@ const openChat = (buddy) => {
   buddy.chatWin.focus();
 };
 
-// the terminals hide with their chat and come back with it
-const forgetChat = (buddy) => {
-  buddy.shells.forEach(({ win }) => win.hide());
-  if (openId === buddy.id) openId = undefined;
-};
-
 // the buddy's terminals: pixel windows right of the chat, shown and hidden together by the tab on the chat's edge.
 // Hiding keeps every shell session alive; × ends one while others are open, and `exit` always ends its own.
 // The tab opens a single terminal; split right / split down in a terminal's header add one more at a time.
@@ -615,33 +634,45 @@ const closeShell = (buddy, shell) => {
   const focused = !shell.win.isDestroyed() && shell.win.isFocused();
   try { shell.proc?.kill(); } catch {}
   if (!shell.win.isDestroyed()) shell.win.destroy();
-  if (buddy.id !== openId || !buddies.has(buddy.id)) return;
+  if (!chatOpen(buddy) || !buddies.has(buddy.id)) return;
   layoutChat();
-  // hand the focus to a sibling, or its blur would tuck the whole chat away
+  // hand the keyboard to a sibling
   if (focused) (buddy.shells.at(-1)?.win || buddy.chatWin).focus();
 };
 
 const toggleChat = (buddy) => {
-  if (!buddy.chatWin.isVisible()) return openChat(buddy);
+  if (!chatOpen(buddy)) return openChat(buddy);
   hideChat(buddy);
 };
 
-const hideChat = (buddy) => buddy.chatWin.hide();
+// the terminals hide with their chat and come back with it
+const hideChat = (buddy) => {
+  if (chatOpen(buddy)) openId = undefined;
+  [buddy.chatWin, ...buddy.shells.map(({ win }) => win)].filter((win) => !win.isDestroyed()).forEach((win) => win.hide());
+};
 
-// a click anywhere outside the chat, its terminals and its buddy tucks them away. Not on blur: swiping to a
-// full-screen app also takes the focus, and the chat should come along to that Space
 const inside = (win, p) => {
-  if (win.isDestroyed() || !win.isVisible()) return false;
   const b = win.getBounds();
   return p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
 };
-const clickedAway = () => {
+
+// leaving the open chat (a click elsewhere, another Space) closes it, unless it's pinned
+const leaveChat = () => {
   const buddy = buddies.get(openId);
-  // the click that opened it (tray menu, notification) reports its release just after
+  // the click that opened it (tray menu, notification) may be reported just after
   if (!buddy || quitting || buddy.pinned || Date.now() - buddy.openedAt < 400) return;
-  const p = screen.getCursorScreenPoint();
-  if ([buddy.chatWin, buddy.charWin, ...buddy.shells.map(({ win }) => win)].some((w) => inside(w, p))) return;
   hideChat(buddy);
+};
+
+// a press anywhere outside the chat, its terminals and the buddy itself (its window is much bigger than the buddy)
+const clickedAway = () => {
+  const p = screen.getCursorScreenPoint();
+  buddies.forEach((b) => !inside(b.charWin, p) && closeMenu(b));
+  const buddy = buddies.get(openId);
+  if (!buddy || underCursor(buddy, p) || buddy.hovered || (buddy.menuOpen && inside(buddy.charWin, p))) return;
+  const shells = shellsOpen(buddy) ? buddy.shells.map(({ win }) => win) : [];
+  if ([buddy.chatWin, ...shells].some((win) => inside(win, p))) return;
+  leaveChat();
 };
 
 // strip the parent Claude session's markers when the app itself is launched from inside Claude Code
@@ -715,8 +746,6 @@ const createBuddy = ({ name, cwd, color, size: rawSize, sound, resume, sessionId
     e.preventDefault();
     hideChat(buddy);
   });
-  // a Space switch fires hide/show while the window stays on screen; only a real hide forgets the open chat
-  chatWin.on("hide", () => !chatWin.isVisible() && forgetChat(buddy));
 
   const buddy = {
     id, name, cwd, color, size, w, h, admin, born: Date.now(), proc, charWin, chatWin, sound: soundOf(sound),
@@ -786,7 +815,7 @@ const removeBuddy = (buddy) => {
   buddy.chatWin.destroy();
   try { buddy.proc.kill(); } catch {}
   buddy.shells.forEach((s) => closeShell(buddy, s));
-  forgetChat(buddy);
+  hideChat(buddy);
   refreshTray();
   // the admin comes back if its session ends, unless it dies right at start (claude missing) and would loop
   if (buddy.admin && Date.now() - buddy.born > 5000) ensureAdmin();
@@ -807,7 +836,7 @@ ipcMain.on("chat-ready", (e) => {
   if (!buddy) return;
   buddy.ready = true;
   e.sender.send("status", buddy.state);
-  if (buddy.id === openId) layoutChat(); // the first anchor may have been sent before the page listened
+  if (chatOpen(buddy)) layoutChat(); // the first anchor may have been sent before the page listened
   buddy.pending.forEach((d) => e.sender.send("pty-data", d));
   buddy.pending = [];
 });
@@ -818,7 +847,6 @@ ipcMain.on("mouse-through", (e, through) => {
   const buddy = byEvent(e);
   if (!buddy) return;
   buddy.hovered = !through;
-  buddy.charWin.setIgnoreMouseEvents(through, { forward: true });
 });
 // files dropped on the buddy are pasted into its Claude session, like a drop onto the chat
 ipcMain.on("drop-files", (e, text) => {
@@ -826,7 +854,7 @@ ipcMain.on("drop-files", (e, text) => {
   if (!buddy) return;
   buddy.proc.write(`\x1b[200~${text} \x1b[201~`);
   say(buddy, "heart", "Got it!", 1500);
-  if (!buddy.chatWin.isVisible()) openChat(buddy);
+  if (!chatOpen(buddy)) openChat(buddy);
 });
 ipcMain.on("toggle-chat", (e) => {
   const buddy = byEvent(e);
@@ -838,7 +866,7 @@ ipcMain.on("close-chat", (e) => {
   if (!buddy) return;
   hideChat(buddy);
 });
-// pinned: clicking another app (or another screen) no longer tucks the chat and its terminals away
+// pinned: clicking elsewhere or moving to another screen no longer tucks the chat and its terminals away
 ipcMain.on("pin-chat", (e, pinned) => {
   const buddy = byEvent(e);
   if (buddy) buddy.pinned = pinned;
@@ -892,7 +920,7 @@ ipcMain.on("shell-open", (e, { cols, rows }) => {
   const found = shellOf(e);
   if (!found) return;
   const { buddy, shell } = found;
-  if (buddy.id === openId) layoutChat(); // its first edges and + may have been sent before the page listened
+  if (chatOpen(buddy)) layoutChat(); // its first edges and + may have been sent before the page listened
   if (shell.proc) return;
   try {
     shell.proc = pty.spawn(process.env.SHELL, ["-l"], { name: "xterm-256color", cols, rows, cwd: buddy.cwd, env: childEnv(buddy.id) });
@@ -997,7 +1025,7 @@ ipcMain.on("update-buddy", (e, data) => {
   buddy.sound = soundOf(data.sound);
   resizeBuddy(buddy, clampSize(data.size));
   buddy.chatWin.setTitle(name);
-  if (buddy.id === openId) layoutChat();
+  if (chatOpen(buddy)) layoutChat();
   const look = { name, color: buddy.color, size: buddy.size };
   [buddy.charWin, buddy.chatWin, ...buddy.shells.map(({ win }) => win)].filter((w) => !w.isDestroyed()).forEach((w) => w.webContents.send("buddy", look));
   saveBuddies();
@@ -1020,8 +1048,12 @@ ipcMain.on("end-session", (e) => {
   removeBuddy(buddy);
 });
 
-ipcMain.handle("pick-folder", async () => {
-  const res = await dialog.showOpenDialog(newWin, { properties: ["openDirectory", "createDirectory"] });
+// starts at the folder already picked, else next to the newest buddy's project, else at home; without a start macOS
+// opens wherever its last dialog was, usually Downloads
+ipcMain.handle("pick-folder", async (e, picked) => {
+  const newest = [...buddies.values()].filter((b) => !b.admin).at(-1);
+  const defaultPath = picked || (newest ? path.dirname(newest.cwd) : app.getPath("home"));
+  const res = await dialog.showOpenDialog(newWin, { defaultPath, properties: ["openDirectory", "createDirectory"] });
   return res.canceled ? "" : res.filePaths[0];
 });
 ipcMain.on("close-new", () => newWin?.close());
